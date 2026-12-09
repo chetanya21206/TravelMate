@@ -18,6 +18,7 @@ import {
   ExternalLink,
   Loader2,
   Wallet,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   ContinentRegion,
@@ -275,11 +276,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
         <div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-            Trips Matched to Your {formatMoney(targetBudgetPerPerson, currency)}{' '}
-            Budget
+            Explore Worldwide Destinations
           </h2>
           <p className="text-sm font-semibold text-slate-600">
-            {fittingCount} curated destinations fit your {tripDays}-day budget—or search any city worldwide below (session-only, never clutters your list).
+            {fittingCount} curated cities fit your{' '}
+            {formatMoney(targetBudgetPerPerson, currency)} ({tripDays}-day) goal—or search any city globally (session-only, never clutters your list).
           </p>
         </div>
 
@@ -381,26 +382,39 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
       </AnimatePresence>
 
       {/* Session-Only Active Searched City Banner (Not Saved Across Reloads!) */}
-      {activeLiveDestination && (
-        <div className="cartoon-card-sm rounded-3xl bg-gradient-to-r from-emerald-100 via-sky-50 to-amber-100 p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {activeLiveDestination && (() => {
+        const liveEst = estimateTripTotal(activeLiveDestination);
+        const liveOver = liveEst > targetBudgetPerPerson;
+        return (
+        <div
+          className={`cartoon-card-sm rounded-3xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+            liveOver
+              ? 'bg-gradient-to-r from-red-200 via-rose-100 to-red-100'
+              : 'bg-gradient-to-r from-emerald-100 via-sky-50 to-amber-100'
+          }`}
+        >
           <div className="flex items-center gap-3.5">
             <div className="w-16 h-16 rounded-2xl border-2 border-slate-900 overflow-hidden shrink-0 bg-sky-100">
               <DestinationPhoto destination={activeLiveDestination} />
             </div>
             <div>
-              <div className="inline-flex items-center gap-1.5 bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase mb-1">
-                📍 Session Search · Not saved permanently
+              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                <span className="inline-flex items-center gap-1 bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase">
+                  📍 Session Search · Not saved permanently
+                </span>
+                {liveOver && (
+                  <span className="inline-flex items-center gap-1 bg-red-600 text-white border border-red-950 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase">
+                    <AlertTriangle className="w-3 h-3" />
+                    Over goal by {formatMoney(liveEst - targetBudgetPerPerson, currency)}
+                  </span>
+                )}
               </div>
               <h3 className="font-display text-xl font-bold text-slate-900">
                 {activeLiveDestination.name}, {activeLiveDestination.country}
               </h3>
-              <p className="text-xs font-bold text-slate-600">
+              <p className="text-xs font-bold text-slate-700">
                 {activeLiveDestination.mustDo.length} real sights · Est.{' '}
-                {formatMoney(
-                  estimateTripTotal(activeLiveDestination),
-                  currency
-                )}{' '}
-                for {tripDays}d · 🏨{' '}
+                {formatMoney(liveEst, currency)} for {tripDays}d · 🏨{' '}
                 {formatMoney(
                   activeLiveDestination.realExpenses.stayPerNight,
                   currency
@@ -440,7 +454,8 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Budget Filter + Region Filter Row */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -542,14 +557,33 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
             return (
               <article
                 key={dest.id}
-                className={`cartoon-card cartoon-card-interactive rounded-3xl overflow-hidden flex flex-col justify-between bg-white relative group ${
-                  isSelected ? 'ring-4 ring-yellow-300' : ''
+                className={`cartoon-card cartoon-card-interactive rounded-3xl overflow-hidden flex flex-col justify-between relative group ${
+                  isSelected
+                    ? fitsBudget
+                      ? 'bg-white ring-4 ring-yellow-300'
+                      : 'bg-rose-50 ring-4 ring-red-500'
+                    : 'bg-white'
                 }`}
               >
                 {isSelected && (
-                  <div className="absolute top-3 left-3 z-20 bg-emerald-300 border-2 border-slate-900 rounded-xl px-2.5 py-1 shadow-[2px_2px_0px_#0f172a] text-[11px] font-black uppercase flex items-center gap-1 -rotate-6">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    Selected
+                  <div
+                    className={`absolute top-3 left-3 z-20 border-2 rounded-xl px-2.5 py-1 shadow-[2px_2px_0px_#0f172a] text-[11px] font-black uppercase flex items-center gap-1 -rotate-6 ${
+                      fitsBudget
+                        ? 'bg-emerald-300 border-slate-900 text-slate-900'
+                        : 'bg-red-600 border-red-950 text-white'
+                    }`}
+                  >
+                    {fitsBudget ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        Selected
+                      </>
+                    ) : (
+                      <>
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Over Budget
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -660,17 +694,26 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                     </button>
                     <button
                       onClick={() => onSelectDestination(dest)}
-                      className={`cartoon-btn rounded-xl py-2 px-2.5 text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 ${
+                      className={`cartoon-btn rounded-xl py-2 px-2.5 text-xs font-extrabold flex items-center justify-center gap-1 ${
                         isSelected
-                          ? 'bg-emerald-300'
-                          : 'bg-yellow-300 hover:bg-yellow-400'
+                          ? fitsBudget
+                            ? 'bg-emerald-300 text-slate-900'
+                            : 'bg-red-600 text-white'
+                          : 'bg-yellow-300 hover:bg-yellow-400 text-slate-900'
                       }`}
                     >
                       {isSelected ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 stroke-[3]" />
-                          Active
-                        </>
+                        fitsBudget ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 stroke-[3]" />
+                            Active
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            Active (Low!)
+                          </>
+                        )
                       ) : (
                         <>
                           <Sparkles className="w-3.5 h-3.5" />

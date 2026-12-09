@@ -150,6 +150,31 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
         </div>
       </div>
 
+      {/* Low Budget Red Alert Card */}
+      {isOver && (
+        <div className="cartoon-card rounded-3xl bg-gradient-to-r from-red-200 via-rose-100 to-red-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-red-600 text-white border-2 border-red-950 flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-bold text-red-950">
+                Budget Warning: Short by {formatMoney(Math.abs(diff), currency)} per person
+              </h3>
+              <p className="text-xs sm:text-sm font-bold text-red-900">
+                Your planned trip to {destination.name} ({formatMoney(totalPerPerson, currency)}) exceeds your {formatMoney(targetBudgetPerPerson, currency)} goal. Reduce days, trim category sliders below, or raise your goal.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={() => onChangeTargetBudget(totalPerPerson)}
+            className="cartoon-btn bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold shrink-0"
+          >
+            Match Goal ({formatMoney(totalPerPerson, currency)})
+          </button>
+        </div>
+      )}
+
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Controls & Sliders */}

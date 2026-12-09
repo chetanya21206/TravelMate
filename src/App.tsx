@@ -173,6 +173,16 @@ export function App() {
     budget.activities +
     budget.shoppingBuffer;
 
+  const isBudgetLow =
+    hasConfiguredBudget && totalEstimatedCostPerPerson > targetBudgetPerPerson;
+
+  useEffect(() => {
+    document.body.classList.toggle('budget-alert-theme', isBudgetLow);
+    return () => {
+      document.body.classList.remove('budget-alert-theme');
+    };
+  }, [isBudgetLow]);
+
   const itineraryTotalPerPerson = useMemo(
     () => itinerary.reduce((sum, item) => sum + item.cost, 0),
     [itinerary]
@@ -209,14 +219,31 @@ export function App() {
   };
 
   const handleSelectLiveDestination = (liveDest: Destination) => {
+    const nextBudget = estimateBudgetForDestination(
+      liveDest,
+      tripDays,
+      currencyCode
+    );
+    const nextTotal =
+      nextBudget.flights +
+      nextBudget.accommodation +
+      nextBudget.food +
+      nextBudget.activities +
+      nextBudget.shoppingBuffer;
     setActiveLiveDestination(liveDest);
     setUsingLiveTrip(true);
-    setBudget(estimateBudgetForDestination(liveDest, tripDays, currencyCode));
+    setBudget(nextBudget);
     setItinerary(buildDefaultItineraryForDestination(liveDest, tripDays));
-    popConfetti();
-    showToast(
-      `Planned ${liveDest.name} (${liveDest.mustDo.length} real sights loaded)! 🌍`
-    );
+    if (nextTotal > targetBudgetPerPerson) {
+      showToast(
+        `⚠️ Budget Warning: ${liveDest.name} exceeds your budget! Switched to Red Alert mode.`
+      );
+    } else {
+      popConfetti();
+      showToast(
+        `Planned ${liveDest.name} (${liveDest.mustDo.length} real sights loaded)! 🌍`
+      );
+    }
   };
 
   const handleSelectDestination = (dest: Destination) => {
@@ -225,12 +252,29 @@ export function App() {
       handleSelectLiveDestination(dest);
       return;
     }
+    const nextBudget = estimateBudgetForDestination(
+      dest,
+      tripDays,
+      currencyCode
+    );
+    const nextTotal =
+      nextBudget.flights +
+      nextBudget.accommodation +
+      nextBudget.food +
+      nextBudget.activities +
+      nextBudget.shoppingBuffer;
     setUsingLiveTrip(false);
     setSelectedPresetId(dest.id);
-    setBudget(estimateBudgetForDestination(dest, tripDays, currencyCode));
+    setBudget(nextBudget);
     setItinerary(buildDefaultItineraryForDestination(dest, tripDays));
-    popConfetti();
-    showToast(`Selected ${dest.name} for your ${tripDays}-day trip! ✈️`);
+    if (nextTotal > targetBudgetPerPerson) {
+      showToast(
+        `⚠️ Budget Warning: ${dest.name} exceeds your goal! Switched to Red Alert mode.`
+      );
+    } else {
+      popConfetti();
+      showToast(`Selected ${dest.name} for your ${tripDays}-day trip! ✈️`);
+    }
   };
 
   const handleClearLiveDestination = () => {
@@ -339,7 +383,7 @@ export function App() {
 
   return (
     <div className="relative min-h-screen flex flex-col">
-      <FloatingWorldBackdrop />
+      <FloatingWorldBackdrop isLowBudget={isBudgetLow} />
 
       {!hasConfiguredBudget ? (
         <BudgetOnboarding
@@ -359,6 +403,7 @@ export function App() {
             tripDays={tripDays}
             targetBudgetPerPerson={targetBudgetPerPerson}
             totalEstimatedCost={totalEstimatedCostPerPerson}
+            isLowBudget={isBudgetLow}
             currencies={liveCurrencies}
             currency={currency}
             onChangeCurrency={handleCurrencyChange}
@@ -369,12 +414,24 @@ export function App() {
           <main className="flex-1">
             <HeroSection
               selectedDestinationName={selectedDestination.name}
+              selectedCountry={selectedDestination.country}
               tripDays={tripDays}
+              travelers={travelers}
               targetBudgetPerPerson={targetBudgetPerPerson}
+              totalEstimatedCost={totalEstimatedCostPerPerson}
               currency={currency}
+              isLowBudget={isBudgetLow}
               activeTab={activeTab}
               onChangeTab={setActiveTab}
               onEditBudget={() => setHasConfiguredBudget(false)}
+              onMatchBudgetToTrip={() => {
+                setTargetBudgetPerPerson(totalEstimatedCostPerPerson);
+                popConfetti();
+                showToast(
+                  `Updated budget goal to match ${selectedDestination.name}! 🎯`
+                );
+              }}
+              onOpenBoardingPass={handleOpenBoardingPass}
             />
 
             <AnimatePresence mode="wait">
@@ -528,14 +585,26 @@ export function App() {
           </main>
 
           {/* Footer */}
-          <footer className="relative z-10 mt-10 border-t-3 border-slate-900 bg-yellow-200 py-6 px-4">
+          <footer
+            className={`relative z-10 mt-10 border-t-3 py-6 px-4 transition-colors duration-300 ${
+              isBudgetLow
+                ? 'border-red-950 bg-red-200'
+                : 'border-slate-900 bg-yellow-200'
+            }`}
+          >
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
               <div>
                 <div className="font-display text-2xl font-bold text-slate-900">
-                  ✈️ TravelMate
+                  {isBudgetLow ? '⚠️ TravelMate · Budget Alert' : '✈️ TravelMate'}
                 </div>
-                <p className="text-xs sm:text-sm font-bold text-slate-700">
-                  Budget-first worldwide trip planner powered by Google Maps embeds, Open-Meteo, Wikivoyage & Wikipedia.
+                <p
+                  className={`text-xs sm:text-sm font-bold ${
+                    isBudgetLow ? 'text-red-950' : 'text-slate-700'
+                  }`}
+                >
+                  {isBudgetLow
+                    ? `Current selection (${selectedDestination.name}) exceeds your budget goal — raise your goal or adjust trip days.`
+                    : 'Budget-first worldwide trip planner powered by Google Maps embeds, Open-Meteo, Wikivoyage & Wikipedia.'}
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
@@ -547,7 +616,11 @@ export function App() {
                 </button>
                 <button
                   onClick={handleOpenBoardingPass}
-                  className="cartoon-btn bg-emerald-300 px-4 py-1.5 rounded-full text-xs font-extrabold"
+                  className={`cartoon-btn px-4 py-1.5 rounded-full text-xs font-extrabold ${
+                    isBudgetLow
+                      ? 'bg-red-600 text-white'
+                      : 'bg-emerald-300 text-slate-900'
+                  }`}
                 >
                   🎫 Boarding Pass
                 </button>
@@ -575,7 +648,11 @@ export function App() {
             initial={{ opacity: 0, y: 20, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.94 }}
-            className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] cartoon-card-sm bg-yellow-300 rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-900 max-w-[90vw] sm:max-w-md text-center"
+            className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] cartoon-card-sm rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold max-w-[90vw] sm:max-w-md text-center ${
+              isBudgetLow
+                ? 'bg-red-600 text-white'
+                : 'bg-yellow-300 text-slate-900'
+            }`}
           >
             {toast}
           </motion.div>
