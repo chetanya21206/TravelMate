@@ -24,10 +24,12 @@ interface BudgetPlannerProps {
   targetBudgetPerPerson: number;
   budget: BudgetBreakdown;
   itineraryTotalPerPerson: number;
+  includeFlightsInBudget: boolean;
   currency: CurrencyConfig;
   onChangeDays: (days: number) => void;
   onChangeTravelers: (n: number) => void;
   onChangeTargetBudget: (val: number) => void;
+  onToggleIncludeFlights: (checked: boolean) => void;
   onChangeBudgetField: (field: keyof BudgetBreakdown, val: number) => void;
   onSyncItineraryToBudget: () => void;
   onResetBudgetToEstimate: () => void;
@@ -91,15 +93,21 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
   targetBudgetPerPerson,
   budget,
   itineraryTotalPerPerson,
+  includeFlightsInBudget,
   currency,
   onChangeDays,
   onChangeTravelers,
   onChangeTargetBudget,
+  onToggleIncludeFlights,
   onChangeBudgetField,
   onSyncItineraryToBudget,
   onResetBudgetToEstimate,
   onNextStep,
 }) => {
+  const effectiveFlightEst = getEffectiveFlightEstimate(
+    destination,
+    currency.code
+  );
   const totalPerPerson =
     budget.flights +
     budget.accommodation +
@@ -182,10 +190,16 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
           {/* Real Local Expense Baseline Strip */}
           <div className="bg-amber-50 border-2 border-slate-900 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
             <span>
-              ✈️ Flight: ~{formatMoney(getEffectiveFlightEstimate(destination, currency.code), currency)} ·
-              🏨 Stay: {formatMoney(destination.realExpenses.stayPerNight, currency)}/nt ·
-              🍜 Meals: {formatMoney(destination.realExpenses.mealsPerDay, currency)}/day ·
-              🚇 Transit: {formatMoney(destination.realExpenses.transitPerDay, currency)}/day
+              ✈️ Flight: ~{formatMoney(effectiveFlightEst, currency)}{' '}
+              {includeFlightsInBudget || budget.flights > 0
+                ? '(included)'
+                : '(optional)'}{' '}
+              · 🏨 Stay:{' '}
+              {formatMoney(destination.realExpenses.stayPerNight, currency)}/nt ·
+              🍜 Meals:{' '}
+              {formatMoney(destination.realExpenses.mealsPerDay, currency)}/day ·
+              🚇 Transit:{' '}
+              {formatMoney(destination.realExpenses.transitPerDay, currency)}/day
             </span>
             <span className="bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[11px] text-sky-700">
               {destination.realExpenses.localCurrencyNote}
@@ -315,19 +329,39 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
           <div className="space-y-4">
             {CATEGORY_META.map((cat) => {
               const value = budget[cat.key];
+              const isFlightsRow = cat.key === 'flights';
               return (
                 <div key={cat.key} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-sm font-extrabold">
-                    <span className="flex items-center gap-2 text-slate-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-extrabold">
+                    <div className="flex flex-wrap items-center gap-2 text-slate-900">
                       <span
                         className={`${cat.color} border-2 border-slate-900 rounded-lg w-7 h-7 flex items-center justify-center text-sm`}
                       >
                         {cat.emoji}
                       </span>
-                      {cat.label}
-                    </span>
+                      <span>{cat.label}</span>
+                      {isFlightsRow && (
+                        <label className="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 border-2 border-slate-900 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={includeFlightsInBudget || value > 0}
+                            onChange={(e) =>
+                              onToggleIncludeFlights(e.target.checked)
+                            }
+                            className="w-3.5 h-3.5 accent-sky-600 cursor-pointer"
+                          />
+                          <span>
+                            {includeFlightsInBudget || value > 0
+                              ? 'Included in budget'
+                              : `Add flight (~${formatMoney(effectiveFlightEst, currency)})`}
+                          </span>
+                        </label>
+                      )}
+                    </div>
                     <span className="bg-white border-2 border-slate-900 rounded-xl px-2.5 py-0.5 text-xs">
-                      {formatMoney(value, currency)}
+                      {isFlightsRow && value === 0
+                        ? `${formatMoney(0, currency)} (Not added)`
+                        : formatMoney(value, currency)}
                     </span>
                   </div>
                   <input

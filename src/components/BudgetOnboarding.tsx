@@ -14,12 +14,14 @@ interface BudgetOnboardingProps {
   initialBudgetUSD: number;
   initialDays: number;
   initialTravelers: number;
+  initialIncludeFlights?: boolean;
   onStartPlanning: (params: {
     currencyCode: CurrencyCode;
     budgetPerPersonUSD: number;
     days: number;
     travelers: number;
     preferredVibe: 'All' | DestinationVibe;
+    includeFlights: boolean;
   }) => void;
 }
 
@@ -50,6 +52,7 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
   initialBudgetUSD,
   initialDays,
   initialTravelers,
+  initialIncludeFlights = false,
   onStartPlanning,
 }) => {
   const [currencyCode, setCurrencyCode] =
@@ -74,6 +77,9 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
   const [travelers, setTravelers] = useState<number>(initialTravelers);
   const [preferredVibe, setPreferredVibe] = useState<'All' | DestinationVibe>(
     'All'
+  );
+  const [includeFlights, setIncludeFlights] = useState<boolean>(
+    initialIncludeFlights
   );
 
   useEffect(() => {
@@ -120,6 +126,7 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
       days,
       travelers,
       preferredVibe,
+      includeFlights,
     });
   };
 
@@ -185,7 +192,9 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
                   Your Budget Per Person ({activeCurrency.code})
                 </span>
                 <p className="text-xs font-bold text-slate-600">
-                  Includes estimated flights/transit, stay, meals & major activity tickets
+                  {includeFlights
+                    ? 'Includes estimated flights, stay, meals & major activity tickets'
+                    : 'Covers stay, meals, local transit & tickets (flights excluded until checked)'}
                 </p>
               </div>
 
@@ -241,6 +250,22 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
               })}
             </div>
           </div>
+
+          {/* Optional Flights Checkbox */}
+          <label className="flex items-center gap-3 bg-sky-50 hover:bg-sky-100 border-2 border-slate-900 rounded-2xl px-4 py-3 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={includeFlights}
+              onChange={(e) => setIncludeFlights(e.target.checked)}
+              className="w-5 h-5 accent-sky-600 cursor-pointer shrink-0"
+            />
+            <span className="text-xs sm:text-sm font-extrabold text-slate-900">
+              ✈️ Include estimated round-trip flights in budget{' '}
+              <span className="font-bold text-slate-600">
+                (leave unchecked to plan stay & city costs first)
+              </span>
+            </span>
+          </label>
 
           {/* Days & Travelers Steppers */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

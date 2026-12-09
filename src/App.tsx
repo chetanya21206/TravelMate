@@ -30,14 +30,17 @@ import { BoardingPassModal } from './components/BoardingPassModal';
 function estimateBudgetForDestination(
   dest: Destination,
   days: number,
-  currencyCode: CurrencyCode
+  currencyCode: CurrencyCode,
+  includeFlights: boolean
 ): BudgetBreakdown {
   const realActivities = dest.mustDo.reduce(
     (sum, spot) => sum + (spot.cost ?? 0),
     0
   );
   return {
-    flights: getEffectiveFlightEstimate(dest, currencyCode),
+    flights: includeFlights
+      ? getEffectiveFlightEstimate(dest, currencyCode)
+      : 0,
     accommodation: dest.realExpenses.stayPerNight * days,
     food: dest.realExpenses.mealsPerDay * days,
     activities: realActivities > 0 ? realActivities : 60,
@@ -49,7 +52,8 @@ function pickBestDestinationForBudget(
   budgetPerPersonUSD: number,
   days: number,
   preferredVibe: 'All' | DestinationVibe,
-  currencyCode: CurrencyCode
+  currencyCode: CurrencyCode,
+  includeFlights: boolean
 ): Destination {
   const candidates =
     preferredVibe === 'All'
@@ -58,10 +62,14 @@ function pickBestDestinationForBudget(
   const pool = candidates.length > 0 ? candidates : DESTINATIONS;
 
   const sorted = [...pool].sort((a, b) => {
-    const costA =
-      getEffectiveFlightEstimate(a, currencyCode) + a.dailyCostEstimate * days;
-    const costB =
-      getEffectiveFlightEstimate(b, currencyCode) + b.dailyCostEstimate * days;
+    const flightA = includeFlights
+      ? getEffectiveFlightEstimate(a, currencyCode)
+      : 0;
+    const flightB = includeFlights
+      ? getEffectiveFlightEstimate(b, currencyCode)
+      : 0;
+    const costA = flightA + a.dailyCostEstimate * days;
+    const costB = flightB + b.dailyCostEstimate * days;
     const fitsA = costA <= budgetPerPersonUSD ? 0 : 1;
     const fitsB = costB <= budgetPerPersonUSD ? 0 : 1;
     if (fitsA !== fitsB) return fitsA - fitsB;
@@ -86,6 +94,8 @@ export function App() {
   const [travelers, setTravelers] = useState<number>(2);
   const [targetBudgetPerPerson, setTargetBudgetPerPerson] =
     useState<number>(1500);
+  const [includeFlightsInBudget, setIncludeFlightsInBudget] =
+    useState<boolean>(false);
 
   // Session-only searched city (never persisted across reloads!)
   const [activeLiveDestination, setActiveLiveDestination] =
@@ -96,7 +106,7 @@ export function App() {
   const [usingLiveTrip, setUsingLiveTrip] = useState(false);
 
   const [budget, setBudget] = useState<BudgetBreakdown>(() =>
-    estimateBudgetForDestination(defaultDest, 5, 'USD')
+    estimateBudgetForDestination(defaultDest, 5, 'USD', false)
   );
   const [itinerary, setItinerary] = useState<ItineraryItem[]>(() =>
     buildDefaultItineraryForDestination(defaultDest, 5)
@@ -194,22 +204,30 @@ export function App() {
     days: number;
     travelers: number;
     preferredVibe: 'All' | DestinationVibe;
+    includeFlights: boolean;
   }) => {
     const bestDest = pickBestDestinationForBudget(
       params.budgetPerPersonUSD,
       params.days,
       params.preferredVibe,
-      params.currencyCode
+      params.currencyCode,
+      params.includeFlights
     );
     setCurrencyCode(params.currencyCode);
     setTargetBudgetPerPerson(params.budgetPerPersonUSD);
     setTripDays(params.days);
     setTravelers(params.travelers);
     setPreferredVibe(params.preferredVibe);
+    setIncludeFlightsInBudget(params.includeFlights);
     setUsingLiveTrip(false);
     setSelectedPresetId(bestDest.id);
     setBudget(
-      estimateBudgetForDestination(bestDest, params.days, params.currencyCode)
+      estimateBudgetForDestination(
+        bestDest,
+        params.days,
+        params.currencyCode,
+        params.includeFlights
+      )
     );
     setItinerary(buildDefaultItineraryForDestination(bestDest, params.days));
     setActiveTab('destinations');
@@ -222,7 +240,8 @@ export function App() {
     const nextBudget = estimateBudgetForDestination(
       liveDest,
       tripDays,
-      currencyCode
+      currencyCode,
+      includeFlightsInBudget
     );
     const nextTotal =
       nextBudget.flights +
@@ -255,7 +274,8 @@ export function App() {
     const nextBudget = estimateBudgetForDestination(
       dest,
       tripDays,
-      currencyCode
+      currencyCode,
+      includeFlightsInBudget
     );
     const nextTotal =
       nextBudget.flights +
@@ -283,17 +303,56 @@ export function App() {
       const fallback =
         DESTINATIONS.find((d) => d.id === selectedPresetId) || DESTINATIONS[0];
       setUsingLiveTrip(false);
-      setBudget(estimateBudgetForDestination(fallback, tripDays, currencyCode));
+      setBudget(
+        estimateBudgetForDestination(
+          fallback,
+          tripDays,
+          currencyCode,
+          includeFlightsInBudget
+        )
+      );
       setItinerary(buildDefaultItineraryForDestination(fallback, tripDays));
+    }
+  };
+
+  const handleToggleIncludeFlights = (checked: boolean) => {
+    setIncludeFlightsInBudget(checked);
+    const flightCost = checked
+      ? getEffectiveFlightEstimate(selectedDestination, currencyCode)
+      : 0;
+    const nextTotal =
+      flightCost +
+      budget.accommodation +
+      budget.food +
+      budget.activities +
+      budget.shoppingBuffer;
+    setBudget((prev) => ({
+      ...prev,
+      flights: flightCost,
+    }));
+    if (checked) {
+      if (nextTotal > targetBudgetPerPerson) {
+        showToast(
+          `⚠️ Added estimated flights for ${selectedDestination.name} — total now exceeds your goal.`
+        );
+      } else {
+        showToast(
+          `Added estimated flights for ${selectedDestination.name} to budget! ✈️`
+        );
+      }
+    } else {
+      showToast('Removed flight prices from budget (stay & local costs only).');
     }
   };
 
   const handleCurrencyChange = (nextCode: CurrencyCode) => {
     setCurrencyCode(nextCode);
-    // Recalculate domestic vs international flight baseline when currency switches
+    // Only recalculate flight baseline when flights are included in budget
     setBudget((prev) => ({
       ...prev,
-      flights: getEffectiveFlightEstimate(selectedDestination, nextCode),
+      flights: includeFlightsInBudget
+        ? getEffectiveFlightEstimate(selectedDestination, nextCode)
+        : 0,
     }));
   };
 
@@ -304,14 +363,28 @@ export function App() {
     }
     setTripDays(sug.days);
     setTravelers(sug.travelers);
-    setTargetBudgetPerPerson(sug.targetBudget);
-    setBudget({
+    const appliedBudget = {
       ...sug.sampleBudget,
-      flights: getEffectiveFlightEstimate(dest, currencyCode),
-    });
+      flights: includeFlightsInBudget
+        ? getEffectiveFlightEstimate(dest, currencyCode)
+        : 0,
+    };
+    setBudget(appliedBudget);
     setItinerary(buildDefaultItineraryForDestination(dest, sug.days));
-    popConfetti();
-    showToast(`Applied ${dest.name} (${sug.days} days) to your trip! ✨`);
+    const appliedTotal =
+      appliedBudget.flights +
+      appliedBudget.accommodation +
+      appliedBudget.food +
+      appliedBudget.activities +
+      appliedBudget.shoppingBuffer;
+    if (appliedTotal > targetBudgetPerPerson) {
+      showToast(
+        `⚠️ Applied ${dest.name} (${sug.days}d) — exceeds your goal! Switched to Red Alert mode.`
+      );
+    } else {
+      popConfetti();
+      showToast(`Applied ${dest.name} (${sug.days} days) to your trip! ✨`);
+    }
   };
 
   const handleAddSpotToItinerary = (spot: MustDoSpot, dest: Destination) => {
@@ -392,6 +465,7 @@ export function App() {
           initialBudgetUSD={targetBudgetPerPerson}
           initialDays={tripDays}
           initialTravelers={travelers}
+          initialIncludeFlights={includeFlightsInBudget}
           onStartPlanning={handleStartPlanningFromBudget}
         />
       ) : (
@@ -449,12 +523,14 @@ export function App() {
                     selectedDestinationId={selectedDestination.id}
                     tripDays={tripDays}
                     targetBudgetPerPerson={targetBudgetPerPerson}
+                    includeFlightsInBudget={includeFlightsInBudget}
                     initialVibe={preferredVibe}
                     currency={currency}
                     fxRates={fxRates}
                     onSelectDestination={handleSelectDestination}
                     onSelectLiveDestination={handleSelectLiveDestination}
                     onClearLiveDestination={handleClearLiveDestination}
+                    onToggleIncludeFlights={handleToggleIncludeFlights}
                     onAddSpotToItinerary={handleAddSpotToItinerary}
                     onNextStep={() => setActiveTab('suggestions')}
                   />
@@ -476,6 +552,7 @@ export function App() {
                         : DESTINATIONS
                     }
                     targetBudgetPerPerson={targetBudgetPerPerson}
+                    includeFlightsInBudget={includeFlightsInBudget}
                     currency={currency}
                     onApplySuggestion={handleApplySuggestion}
                     onNextStep={() => setActiveTab('budget')}
@@ -498,6 +575,7 @@ export function App() {
                     targetBudgetPerPerson={targetBudgetPerPerson}
                     budget={budget}
                     itineraryTotalPerPerson={itineraryTotalPerPerson}
+                    includeFlightsInBudget={includeFlightsInBudget}
                     currency={currency}
                     onChangeDays={(newDays) => {
                       const ratio = newDays / Math.max(1, tripDays);
@@ -516,9 +594,13 @@ export function App() {
                     }}
                     onChangeTravelers={setTravelers}
                     onChangeTargetBudget={setTargetBudgetPerPerson}
-                    onChangeBudgetField={(field, val) =>
-                      setBudget((prev) => ({ ...prev, [field]: val }))
-                    }
+                    onToggleIncludeFlights={handleToggleIncludeFlights}
+                    onChangeBudgetField={(field, val) => {
+                      if (field === 'flights') {
+                        setIncludeFlightsInBudget(val > 0);
+                      }
+                      setBudget((prev) => ({ ...prev, [field]: val }));
+                    }}
                     onSyncItineraryToBudget={() => {
                       setBudget((prev) => ({
                         ...prev,
@@ -533,7 +615,8 @@ export function App() {
                         estimateBudgetForDestination(
                           selectedDestination,
                           tripDays,
-                          currencyCode
+                          currencyCode,
+                          includeFlightsInBudget
                         )
                       );
                       showToast(

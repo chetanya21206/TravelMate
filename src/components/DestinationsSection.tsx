@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -43,12 +43,14 @@ interface DestinationsSectionProps {
   selectedDestinationId: string;
   tripDays: number;
   targetBudgetPerPerson: number;
+  includeFlightsInBudget: boolean;
   initialVibe: 'All' | DestinationVibe;
   currency: CurrencyConfig;
   fxRates: Partial<Record<CurrencyCode, number>>;
   onSelectDestination: (dest: Destination) => void;
   onSelectLiveDestination: (dest: Destination) => void;
   onClearLiveDestination: () => void;
+  onToggleIncludeFlights: (checked: boolean) => void;
   onAddSpotToItinerary: (spot: MustDoSpot, dest: Destination) => void;
   onNextStep: () => void;
 }
@@ -84,12 +86,14 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
   selectedDestinationId,
   tripDays,
   targetBudgetPerPerson,
+  includeFlightsInBudget,
   initialVibe,
   currency,
   fxRates,
   onSelectDestination,
   onSelectLiveDestination,
   onClearLiveDestination,
+  onToggleIncludeFlights,
   onAddSpotToItinerary,
   onNextStep,
 }) => {
@@ -157,16 +161,21 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
     };
   }, [search]);
 
-  const estimateTripTotal = (d: Destination) =>
-    getEffectiveFlightEstimate(d, currency.code) +
-    d.dailyCostEstimate * tripDays;
+  const estimateTripTotal = useCallback(
+    (d: Destination) =>
+      (includeFlightsInBudget
+        ? getEffectiveFlightEstimate(d, currency.code)
+        : 0) +
+      d.dailyCostEstimate * tripDays,
+    [includeFlightsInBudget, currency.code, tripDays]
+  );
 
   const fittingCount = useMemo(
     () =>
       destinations.filter(
         (d) => estimateTripTotal(d) <= targetBudgetPerPerson
       ).length,
-    [destinations, tripDays, targetBudgetPerPerson]
+    [destinations, estimateTripTotal, targetBudgetPerPerson]
   );
 
   const filtered = useMemo(() => {
@@ -205,7 +214,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
     activeRegion,
     activeVibe,
     withinBudgetOnly,
-    tripDays,
+    estimateTripTotal,
     targetBudgetPerPerson,
   ]);
 
@@ -414,7 +423,9 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
               </h3>
               <p className="text-xs font-bold text-slate-700">
                 {activeLiveDestination.mustDo.length} real sights · Est.{' '}
-                {formatMoney(liveEst, currency)} for {tripDays}d · 🏨{' '}
+                {formatMoney(liveEst, currency)} for {tripDays}d{' '}
+                {includeFlightsInBudget ? '(incl. flights)' : '(excl. flights)'}{' '}
+                · 🏨{' '}
                 {formatMoney(
                   activeLiveDestination.realExpenses.stayPerNight,
                   currency
@@ -434,6 +445,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                   getEffectiveFlightEstimate(activeLiveDestination, currency.code),
                   currency
                 )}
+                {!includeFlightsInBudget && ' (optional)'}
               </p>
             </div>
           </div>
@@ -470,6 +482,22 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
           <Wallet className="w-3.5 h-3.5" />
           Within Budget ({fittingCount})
         </button>
+
+        <label
+          className={`cartoon-btn px-3.5 py-1 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer select-none ${
+            includeFlightsInBudget
+              ? 'bg-sky-300 text-slate-900'
+              : 'bg-white hover:bg-sky-50 text-slate-800'
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={includeFlightsInBudget}
+            onChange={(e) => onToggleIncludeFlights(e.target.checked)}
+            className="w-3.5 h-3.5 accent-slate-900 cursor-pointer"
+          />
+          ✈️ Include Flights
+        </label>
 
         <span className="text-xs font-black uppercase text-slate-500 flex items-center gap-1 ml-1 mr-1">
           <Globe2 className="w-3.5 h-3.5" /> Region:
@@ -634,7 +662,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                           {formatMoney(estTotal, currency)}
                         </div>
                         <span className="text-[10px] font-extrabold text-sky-700">
-                          {tripDays}d est. total
+                          {tripDays}d {includeFlightsInBudget ? 'incl. flight' : 'stay & food'}
                         </span>
                       </div>
                     </div>
@@ -650,12 +678,20 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                       <span>
                         🚇 {formatMoney(dest.realExpenses.transitPerDay, currency)}/d
                       </span>
-                      <span>
+                      <span
+                        title={
+                          includeFlightsInBudget
+                            ? 'Included in trip budget'
+                            : 'Optional flight estimate — check Include Flights to add'
+                        }
+                        className={includeFlightsInBudget ? '' : 'text-slate-500'}
+                      >
                         ✈️ ~
                         {formatMoney(
                           getEffectiveFlightEstimate(dest, currency.code),
                           currency
                         )}
+                        {!includeFlightsInBudget && ' (opt.)'}
                       </span>
                     </div>
 
@@ -813,7 +849,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                           <div className="bg-white border-2 border-slate-900 rounded-xl p-2.5">
                             <div className="text-[10px] font-black uppercase text-slate-500">
-                              ✈️ Flight RT
+                              ✈️ Flight RT ({includeFlightsInBudget ? 'In Budget' : 'Optional'})
                             </div>
                             <div className="font-display font-bold text-base">
                               ~
