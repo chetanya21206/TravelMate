@@ -19,6 +19,7 @@ interface NavbarProps {
   onChangeTab: (tab: ActiveTab) => void;
   selectedDestination: Destination;
   tripDays: number;
+  travelers: number;
   targetBudgetPerPerson: number;
   totalEstimatedCost: number;
   isLowBudget: boolean;
@@ -46,6 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onChangeTab,
   selectedDestination,
   tripDays,
+  travelers,
   targetBudgetPerPerson,
   totalEstimatedCost,
   isLowBudget,
@@ -55,6 +57,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onEditBudget,
   onOpenBoardingPass,
 }) => {
+  const totalGroupGoal = targetBudgetPerPerson * travelers;
+  const totalGroupCost = totalEstimatedCost * travelers;
+
   return (
     <header className="sticky top-2.5 z-40 mx-auto w-full max-w-7xl px-3 sm:px-6 pt-2.5">
       <div
@@ -126,7 +131,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <button
               onClick={onEditBudget}
-              title="Change starting trip budget"
+              title={
+                travelers > 1
+                  ? `${formatMoney(targetBudgetPerPerson, currency)}/person × ${travelers} travelers`
+                  : 'Change starting trip budget'
+              }
               className={`cartoon-btn px-3 py-1.5 rounded-2xl text-xs font-extrabold flex items-center gap-1.5 ${
                 isLowBudget
                   ? 'bg-red-200 hover:bg-red-300 text-red-950'
@@ -134,7 +143,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Goal: {formatMoney(targetBudgetPerPerson, currency)}</span>
+              <span>
+                Goal: {formatMoney(totalGroupGoal, currency)}
+                {travelers > 1 ? ` (${travelers}p)` : ''}
+              </span>
             </button>
 
             <select
@@ -168,7 +180,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
               <span className="hidden sm:inline">{selectedDestination.name}</span>
               <span className="bg-white border-2 border-slate-900 rounded-xl px-2 py-0.5 text-xs text-slate-900">
-                {tripDays}d · {formatMoney(totalEstimatedCost, currency)}
+                {tripDays}d · {formatMoney(totalGroupCost, currency)}
               </span>
             </motion.button>
           </div>

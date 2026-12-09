@@ -44,7 +44,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onMatchBudgetToTrip,
   onOpenBoardingPass,
 }) => {
-  const diff = totalEstimatedCost - targetBudgetPerPerson;
+  const totalGroupGoal = targetBudgetPerPerson * travelers;
+  const totalGroupEst = totalEstimatedCost * travelers;
+  const diff = totalGroupEst - totalGroupGoal;
   const shortfall = Math.max(0, diff);
   const cushion = Math.max(0, -diff);
 
@@ -90,7 +92,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                     onClick={onEditBudget}
                     className="inline-block bg-red-500 text-white hover:bg-red-600 border-2 border-red-950 rounded-xl px-2.5 py-0.5 shadow-[2px_2px_0px_#450a0a] cursor-pointer"
                   >
-                    {formatMoney(targetBudgetPerPerson, currency)}
+                    {formatMoney(totalGroupGoal, currency)}
                   </button>{' '}
                   Budget Is Too Low for {selectedDestinationName}!
                 </>
@@ -117,8 +119,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                 Matey {isLowBudget ? 'warns' : 'says'}:
               </span>{' '}
               {isLowBudget
-                ? `${selectedDestinationName} (${tripDays}d) is estimated at ${formatMoney(totalEstimatedCost, currency)}/pp — ${formatMoney(shortfall, currency)} above your goal. Raise your goal, trim stay/days, or pick a closer city.`
-                : `Estimated at ${formatMoney(totalEstimatedCost, currency)}/pp against your ${formatMoney(targetBudgetPerPerson, currency)} goal. Everything fits cleanly!`}
+                ? `${selectedDestinationName} (${tripDays}d · ${travelers} traveler${travelers > 1 ? 's' : ''}) costs ~${formatMoney(totalGroupEst, currency)} (${formatMoney(totalEstimatedCost, currency)}/pp) — ${formatMoney(shortfall, currency)} above your ${formatMoney(totalGroupGoal, currency)} total budget.`
+                : `Estimated at ${formatMoney(totalGroupEst, currency)} total${travelers > 1 ? ` (${formatMoney(totalEstimatedCost, currency)}/pp × ${travelers})` : ''} against your ${formatMoney(totalGroupGoal, currency)} budget. Everything fits cleanly!`}
             </p>
           </div>
         </div>
@@ -133,9 +135,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   : 'bg-white text-slate-900'
               }`}
             >
-              <span>Trip Est: {formatMoney(totalEstimatedCost, currency)}</span>
+              <span>Trip Est: {formatMoney(totalGroupEst, currency)}</span>
               <span className="opacity-60">|</span>
-              <span>Goal: {formatMoney(targetBudgetPerPerson, currency)}</span>
+              <span>Goal: {formatMoney(totalGroupGoal, currency)}</span>
             </div>
           </div>
 
@@ -147,7 +149,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   className="cartoon-btn bg-red-500 hover:bg-red-600 text-white rounded-2xl px-3.5 py-2 text-xs font-extrabold flex items-center gap-1.5"
                 >
                   <TrendingUp className="w-3.5 h-3.5" />
-                  Raise Goal to {formatMoney(totalEstimatedCost, currency)}
+                  Raise Goal to {formatMoney(totalGroupEst, currency)}
                 </button>
                 {activeTab !== 'budget' ? (
                   <button

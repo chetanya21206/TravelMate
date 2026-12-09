@@ -42,6 +42,7 @@ interface DestinationsSectionProps {
   activeLiveDestination: Destination | null;
   selectedDestinationId: string;
   tripDays: number;
+  travelers: number;
   targetBudgetPerPerson: number;
   includeFlightsInBudget: boolean;
   initialVibe: 'All' | DestinationVibe;
@@ -85,6 +86,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
   activeLiveDestination,
   selectedDestinationId,
   tripDays,
+  travelers,
   targetBudgetPerPerson,
   includeFlightsInBudget,
   initialVibe,
@@ -289,7 +291,8 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
           </h2>
           <p className="text-sm font-semibold text-slate-600">
             {fittingCount} curated cities fit your{' '}
-            {formatMoney(targetBudgetPerPerson, currency)} ({tripDays}-day) goal—or search any city globally (session-only, never clutters your list).
+            {formatMoney(targetBudgetPerPerson * travelers, currency)} budget (
+            {tripDays}d{travelers > 1 ? ` · ${travelers} travelers` : ''})—or search any city globally (session-only, never clutters your list).
           </p>
         </div>
 
@@ -414,7 +417,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                 {liveOver && (
                   <span className="inline-flex items-center gap-1 bg-red-600 text-white border border-red-950 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase">
                     <AlertTriangle className="w-3 h-3" />
-                    Over goal by {formatMoney(liveEst - targetBudgetPerPerson, currency)}
+                    Over goal by{' '}
+                    {formatMoney(
+                      (liveEst - targetBudgetPerPerson) * travelers,
+                      currency
+                    )}
                   </span>
                 )}
               </div>
@@ -423,7 +430,8 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
               </h3>
               <p className="text-xs font-bold text-slate-700">
                 {activeLiveDestination.mustDo.length} real sights · Est.{' '}
-                {formatMoney(liveEst, currency)} for {tripDays}d{' '}
+                {formatMoney(liveEst * travelers, currency)} for {tripDays}d
+                {travelers > 1 ? ` · ${travelers}p` : ''}{' '}
                 {includeFlightsInBudget ? '(incl. flights)' : '(excl. flights)'}{' '}
                 · 🏨{' '}
                 {formatMoney(
@@ -659,10 +667,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-display text-base font-bold text-slate-900 leading-none">
-                          {formatMoney(estTotal, currency)}
+                          {formatMoney(estTotal * travelers, currency)}
                         </div>
                         <span className="text-[10px] font-extrabold text-sky-700">
-                          {tripDays}d {includeFlightsInBudget ? 'incl. flight' : 'stay & food'}
+                          {tripDays}d{travelers > 1 ? ` · ${travelers}p` : ''}{' '}
+                          {includeFlightsInBudget ? 'incl. flight' : 'stay & food'}
                         </span>
                       </div>
                     </div>

@@ -167,10 +167,17 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             </div>
             <div>
               <h3 className="font-display text-lg font-bold text-red-950">
-                Budget Warning: Short by {formatMoney(Math.abs(diff), currency)} per person
+                Budget Warning: Short by{' '}
+                {formatMoney(Math.abs(diff) * travelers, currency)} total
+                {travelers > 1
+                  ? ` (${formatMoney(Math.abs(diff), currency)}/pp)`
+                  : ''}
               </h3>
               <p className="text-xs sm:text-sm font-bold text-red-900">
-                Your planned trip to {destination.name} ({formatMoney(totalPerPerson, currency)}) exceeds your {formatMoney(targetBudgetPerPerson, currency)} goal. Reduce days, trim category sliders below, or raise your goal.
+                Your planned trip to {destination.name} (
+                {formatMoney(groupTotal, currency)} total) exceeds your{' '}
+                {formatMoney(targetBudgetPerPerson * travelers, currency)} goal
+                {travelers > 1 ? ` for ${travelers} travelers` : ''}. Reduce days, trim sliders below, or raise your goal.
               </p>
             </div>
           </div>
@@ -178,7 +185,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             onClick={() => onChangeTargetBudget(totalPerPerson)}
             className="cartoon-btn bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold shrink-0"
           >
-            Match Goal ({formatMoney(totalPerPerson, currency)})
+            Match Goal ({formatMoney(groupTotal, currency)})
           </button>
         </div>
       )}
@@ -281,7 +288,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-display font-bold text-base flex items-center gap-2">
                 <Wallet className="w-4 h-4" />
-                Budget Meter (Per Person)
+                Budget Meter ({travelers > 1 ? `${travelers} Travelers Total` : 'Per Person'})
               </span>
               <span
                 className={`cartoon-pill px-3 py-0.5 rounded-full text-xs font-extrabold flex items-center gap-1 ${
@@ -293,12 +300,12 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
                 {isOver ? (
                   <>
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    Over by {formatMoney(Math.abs(diff), currency)}
+                    Over by {formatMoney(Math.abs(diff) * travelers, currency)}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {formatMoney(diff, currency)} cushion left!
+                    {formatMoney(diff * travelers, currency)} cushion left!
                   </>
                 )}
               </span>
@@ -320,8 +327,18 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             </div>
 
             <div className="flex justify-between text-xs font-extrabold text-slate-600">
-              <span>Planned: {formatMoney(totalPerPerson, currency)}/pp</span>
-              <span>Goal: {formatMoney(targetBudgetPerPerson, currency)}/pp</span>
+              <span>
+                Planned: {formatMoney(groupTotal, currency)}
+                {travelers > 1
+                  ? ` (${formatMoney(totalPerPerson, currency)}/pp)`
+                  : ''}
+              </span>
+              <span>
+                Goal: {formatMoney(targetBudgetPerPerson * travelers, currency)}
+                {travelers > 1
+                  ? ` (${formatMoney(targetBudgetPerPerson, currency)}/pp)`
+                  : ''}
+              </span>
             </div>
           </div>
 

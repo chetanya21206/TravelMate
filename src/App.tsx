@@ -475,6 +475,7 @@ export function App() {
             onChangeTab={setActiveTab}
             selectedDestination={selectedDestination}
             tripDays={tripDays}
+            travelers={travelers}
             targetBudgetPerPerson={targetBudgetPerPerson}
             totalEstimatedCost={totalEstimatedCostPerPerson}
             isLowBudget={isBudgetLow}
@@ -522,6 +523,7 @@ export function App() {
                     activeLiveDestination={activeLiveDestination}
                     selectedDestinationId={selectedDestination.id}
                     tripDays={tripDays}
+                    travelers={travelers}
                     targetBudgetPerPerson={targetBudgetPerPerson}
                     includeFlightsInBudget={includeFlightsInBudget}
                     initialVibe={preferredVibe}
