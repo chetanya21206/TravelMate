@@ -2,23 +2,14 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import type { IllustrationType } from '../types/travel';
 
-export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
-  isLowBudget = false,
-}) => {
-  const rayFill = isLowBudget ? '#EF4444' : '#FACC15';
-  const sunFill = isLowBudget ? '#FCA5A5' : '#FDE047';
-  const strokeInk = isLowBudget ? '#7F1D1D' : '#0F172A';
-  const cloudFill = isLowBudget ? '#FFE4E6' : '#FFFFFF';
-  const balloonMain = isLowBudget ? '#DC2626' : '#FB7185';
-  const balloonStripe = isLowBudget ? '#FCA5A5' : '#FACC15';
-
+export const FloatingWorldBackdrop: React.FC = () => {
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 overflow-hidden z-0 select-none"
     >
-      {/* Sun (Alert Beacon in Low Budget Mode) */}
-      <div className="absolute -top-6 right-6 sm:right-14 w-24 h-24 sm:w-32 sm:h-32 opacity-85 animate-spin-slow">
+      {/* Smiling Sun */}
+      <div className="absolute -top-6 right-6 sm:right-14 w-24 h-24 sm:w-32 sm:h-32 opacity-80 animate-spin-slow">
         <svg viewBox="0 0 120 120" className="w-full h-full">
           {Array.from({ length: 10 }).map((_, i) => (
             <rect
@@ -28,8 +19,8 @@ export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
               width="8"
               height="16"
               rx="4"
-              fill={rayFill}
-              stroke={strokeInk}
+              fill="#FACC15"
+              stroke="#0F172A"
               strokeWidth="2.5"
               transform={`rotate(${i * 36} 60 60)`}
             />
@@ -38,53 +29,37 @@ export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
             cx="60"
             cy="60"
             r="32"
-            fill={sunFill}
-            stroke={strokeInk}
+            fill="#FDE047"
+            stroke="#0F172A"
             strokeWidth="3.5"
           />
         </svg>
       </div>
 
       {/* Static sun face */}
-      <div className="absolute -top-6 right-6 sm:right-14 w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center opacity-85">
+      <div className="absolute -top-6 right-6 sm:right-14 w-24 h-24 sm:w-32 sm:h-32 flex items-center justify-center opacity-80">
         <svg viewBox="0 0 120 120" className="w-full h-full">
-          <circle cx="50" cy="56" r="3" fill={strokeInk} />
-          <circle cx="70" cy="56" r="3" fill={strokeInk} />
-          {isLowBudget ? (
-            <>
-              <path d="M44 50 L54 53" stroke={strokeInk} strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M76 50 L66 53" stroke={strokeInk} strokeWidth="2.5" strokeLinecap="round" />
-              <path
-                d="M51 70 Q60 63 69 70"
-                fill="none"
-                stroke={strokeInk}
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </>
-          ) : (
-            <>
-              <circle cx="44" cy="63" r="3.5" fill="#FB7185" opacity="0.65" />
-              <circle cx="76" cy="63" r="3.5" fill="#FB7185" opacity="0.65" />
-              <path
-                d="M52 66 Q60 73 68 66"
-                fill="none"
-                stroke={strokeInk}
-                strokeWidth="3"
-                strokeLinecap="round"
-              />
-            </>
-          )}
+          <circle cx="50" cy="56" r="3" fill="#0F172A" />
+          <circle cx="70" cy="56" r="3" fill="#0F172A" />
+          <circle cx="44" cy="63" r="3.5" fill="#FB7185" opacity="0.65" />
+          <circle cx="76" cy="63" r="3.5" fill="#FB7185" opacity="0.65" />
+          <path
+            d="M52 66 Q60 73 68 66"
+            fill="none"
+            stroke="#0F172A"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
         </svg>
       </div>
 
       {/* Drifting Cloud Left */}
-      <div className="absolute top-12 -left-16 w-40 sm:w-52 opacity-50 animate-drift-cloud">
+      <div className="absolute top-12 -left-16 w-40 sm:w-52 opacity-45 animate-drift-cloud">
         <svg viewBox="0 0 220 100" className="w-full">
           <path
             d="M40 80 H175 C195 80 205 66 202 52 C199 38 184 32 172 35 C166 16 142 8 122 16 C108 6 82 10 74 28 C58 24 40 34 38 50 C24 52 18 66 26 75 C30 79 35 80 40 80 Z"
-            fill={cloudFill}
-            stroke={strokeInk}
+            fill="#FFFFFF"
+            stroke="#0F172A"
             strokeWidth="3.5"
             strokeLinejoin="round"
           />
@@ -92,22 +67,22 @@ export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
       </div>
 
       {/* Floating Hot Air Balloon (outer wide margin only so it never overlaps text) */}
-      <div className="hidden 2xl:block absolute top-28 left-4 w-14 opacity-65 animate-float-slow">
+      <div className="hidden 2xl:block absolute top-28 left-4 w-14 opacity-60 animate-float-slow">
         <svg viewBox="0 0 80 110" className="w-full">
           <path
             d="M40 8 C16 8 8 28 12 48 C15 62 28 72 32 78 H48 C52 72 65 62 68 48 C72 28 64 8 40 8 Z"
-            fill={balloonMain}
-            stroke={strokeInk}
+            fill="#FB7185"
+            stroke="#0F172A"
             strokeWidth="3"
           />
           <path
             d="M40 8 C28 14 25 46 35 78 H45 C55 46 52 14 40 8 Z"
-            fill={balloonStripe}
-            stroke={strokeInk}
+            fill="#FACC15"
+            stroke="#0F172A"
             strokeWidth="2.5"
           />
-          <line x1="33" y1="78" x2="35" y2="88" stroke={strokeInk} strokeWidth="2" />
-          <line x1="47" y1="78" x2="45" y2="88" stroke={strokeInk} strokeWidth="2" />
+          <line x1="33" y1="78" x2="35" y2="88" stroke="#0F172A" strokeWidth="2" />
+          <line x1="47" y1="78" x2="45" y2="88" stroke="#0F172A" strokeWidth="2" />
           <rect
             x="32"
             y="88"
@@ -115,7 +90,7 @@ export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
             height="12"
             rx="3"
             fill="#D97706"
-            stroke={strokeInk}
+            stroke="#0F172A"
             strokeWidth="2.5"
           />
         </svg>
@@ -124,15 +99,9 @@ export const FloatingWorldBackdrop: React.FC<{ isLowBudget?: boolean }> = ({
   );
 };
 
-export const TravelMateMascot: React.FC<{
-  className?: string;
-  isLowBudget?: boolean;
-}> = ({ className = 'w-20 h-20', isLowBudget = false }) => {
-  const hatTop = isLowBudget ? '#EF4444' : '#FBBF24';
-  const hatBrim = isLowBudget ? '#DC2626' : '#F59E0B';
-  const globeFill = isLowBudget ? '#FDA4AF' : '#38BDF8';
-  const strokeInk = isLowBudget ? '#7F1D1D' : '#0F172A';
-
+export const TravelMateMascot: React.FC<{ className?: string }> = ({
+  className = 'w-20 h-20',
+}) => {
   return (
     <motion.div
       className={className}
@@ -143,8 +112,8 @@ export const TravelMateMascot: React.FC<{
         {/* Little Explorer Hat */}
         <path
           d="M28 34 Q60 12 92 34 Z"
-          fill={hatTop}
-          stroke={strokeInk}
+          fill="#FBBF24"
+          stroke="#0F172A"
           strokeWidth="3.5"
           strokeLinejoin="round"
         />
@@ -153,8 +122,8 @@ export const TravelMateMascot: React.FC<{
           cy="35"
           rx="42"
           ry="8"
-          fill={hatBrim}
-          stroke={strokeInk}
+          fill="#F59E0B"
+          stroke="#0F172A"
           strokeWidth="3.5"
         />
         {/* Globe Body */}
@@ -162,21 +131,21 @@ export const TravelMateMascot: React.FC<{
           cx="60"
           cy="68"
           r="34"
-          fill={globeFill}
-          stroke={strokeInk}
+          fill="#38BDF8"
+          stroke="#0F172A"
           strokeWidth="4"
         />
         {/* Continents */}
         <path
           d="M36 56 Q46 48 54 58 Q58 68 46 74 Q36 70 36 56 Z"
-          fill={isLowBudget ? '#FCA5A5' : '#4ADE80'}
-          stroke={strokeInk}
+          fill="#4ADE80"
+          stroke="#0F172A"
           strokeWidth="2.5"
         />
         <path
           d="M72 48 Q84 52 86 64 Q80 76 70 70 Q66 58 72 48 Z"
-          fill={isLowBudget ? '#FCA5A5' : '#4ADE80'}
-          stroke={strokeInk}
+          fill="#4ADE80"
+          stroke="#0F172A"
           strokeWidth="2.5"
         />
         {/* Blinking Cute Eyes */}
@@ -185,49 +154,26 @@ export const TravelMateMascot: React.FC<{
           transition={{ duration: 3.8, repeat: Infinity, times: [0, 0.9, 0.95, 1] }}
           style={{ transformOrigin: '60px 64px' }}
         >
-          <circle cx="49" cy="64" r="4" fill={strokeInk} />
-          <circle cx="71" cy="64" r="4" fill={strokeInk} />
+          <circle cx="49" cy="64" r="4" fill="#0F172A" />
+          <circle cx="71" cy="64" r="4" fill="#0F172A" />
           <circle cx="47.5" cy="62.5" r="1.4" fill="#FFFFFF" />
           <circle cx="69.5" cy="62.5" r="1.4" fill="#FFFFFF" />
         </motion.g>
-        {isLowBudget ? (
-          <>
-            {/* Worried eyebrows & mouth + sweat drop */}
-            <path d="M43 56 L54 59" stroke={strokeInk} strokeWidth="2.8" strokeLinecap="round" />
-            <path d="M77 56 L66 59" stroke={strokeInk} strokeWidth="2.8" strokeLinecap="round" />
-            <path
-              d="M50 79 Q60 72 70 79"
-              fill="none"
-              stroke={strokeInk}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M84 44 C88 50 88 56 84 56 C80 56 80 50 84 44 Z"
-              fill="#FFFFFF"
-              stroke={strokeInk}
-              strokeWidth="2"
-            />
-          </>
-        ) : (
-          <>
-            {/* Cheeks & Smile */}
-            <circle cx="42" cy="71" r="4" fill="#FB7185" opacity="0.7" />
-            <circle cx="78" cy="71" r="4" fill="#FB7185" opacity="0.7" />
-            <path
-              d="M52 74 Q60 82 68 74"
-              fill="none"
-              stroke={strokeInk}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-            />
-          </>
-        )}
+        {/* Cheeks & Smile */}
+        <circle cx="42" cy="71" r="4" fill="#FB7185" opacity="0.7" />
+        <circle cx="78" cy="71" r="4" fill="#FB7185" opacity="0.7" />
+        <path
+          d="M52 74 Q60 82 68 74"
+          fill="none"
+          stroke="#0F172A"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+        />
         {/* Little Waving Hand */}
         <motion.path
           d="M94 68 Q108 58 106 48"
           fill="none"
-          stroke={strokeInk}
+          stroke="#0F172A"
           strokeWidth="4"
           strokeLinecap="round"
           animate={{ rotate: [0, 14, -6, 0] }}
@@ -238,8 +184,8 @@ export const TravelMateMascot: React.FC<{
           cx="106"
           cy="47"
           r="5"
-          fill={isLowBudget ? '#FCA5A5' : '#FDE047'}
-          stroke={strokeInk}
+          fill="#FDE047"
+          stroke="#0F172A"
           strokeWidth="2.5"
         />
       </svg>

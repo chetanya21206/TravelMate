@@ -1,50 +1,66 @@
 import { useEffect, useMemo, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Bot, Sparkles } from 'lucide-react';
 import {
   CURRENCIES,
   DESTINATIONS,
   buildDefaultItineraryForDestination,
 } from './data/travelData';
-import { fetchLiveExchangeRates } from './services/liveTravelService';
-import { getEffectiveFlightEstimate } from './utils/currency';
+import {
+  buildRealGlobalDestination,
+  fetchLiveExchangeRates,
+  searchGlobalCities,
+} from './services/liveTravelService';
+import {
+  estimateDestinationTripTotal,
+  getEffectiveFlightEstimate,
+} from './utils/currency';
+import {
+  analyzeItineraryCapacity,
+  findScheduledSpotItem,
+  pickBestDayAndSlot,
+  rebalanceItineraryAcrossDays,
+} from './utils/itineraryScheduler';
 import type {
+  AppTheme,
   BudgetBreakdown,
   CurrencyCode,
   Destination,
   DestinationVibe,
   ItineraryItem,
+  MateyAction,
+  MateyTripContext,
   MustDoSpot,
   TripSuggestion,
 } from './types/travel';
 import { FloatingWorldBackdrop } from './components/CartoonArt';
 import { BudgetOnboarding } from './components/BudgetOnboarding';
 import { Navbar, type ActiveTab } from './components/Navbar';
-import { HeroSection } from './components/HeroSection';
 import { DestinationsSection } from './components/DestinationsSection';
 import { PromptSuggester } from './components/PromptSuggester';
 import { BudgetPlanner } from './components/BudgetPlanner';
 import { ItineraryBuilder } from './components/ItineraryBuilder';
 import { BoardingPassModal } from './components/BoardingPassModal';
+import { MateyAiDrawer } from './components/MateyAiDrawer';
+import { SettingsModal } from './components/SettingsModal';
 
 function estimateBudgetForDestination(
   dest: Destination,
   days: number,
   currencyCode: CurrencyCode,
-  includeFlights: boolean
+  includeFlight = true
 ): BudgetBreakdown {
   const realActivities = dest.mustDo.reduce(
     (sum, spot) => sum + (spot.cost ?? 0),
     0
   );
   return {
-    flights: includeFlights
-      ? getEffectiveFlightEstimate(dest, currencyCode)
-      : 0,
+    flights: includeFlight ? getEffectiveFlightEstimate(dest, currencyCode) : 0,
     accommodation: dest.realExpenses.stayPerNight * days,
     food: dest.realExpenses.mealsPerDay * days,
-    activities: realActivities > 0 ? realActivities : 60,
-    shoppingBuffer: dest.realExpenses.transitPerDay * days + 60,
+    activities: realActivities,
+    shoppingBuffer: dest.realExpenses.transitPerDay * days,
   };
 }
 
@@ -53,7 +69,7 @@ function pickBestDestinationForBudget(
   days: number,
   preferredVibe: 'All' | DestinationVibe,
   currencyCode: CurrencyCode,
-  includeFlights: boolean
+  includeFlight = true
 ): Destination {
   const candidates =
     preferredVibe === 'All'
@@ -62,14 +78,18 @@ function pickBestDestinationForBudget(
   const pool = candidates.length > 0 ? candidates : DESTINATIONS;
 
   const sorted = [...pool].sort((a, b) => {
-    const flightA = includeFlights
-      ? getEffectiveFlightEstimate(a, currencyCode)
-      : 0;
-    const flightB = includeFlights
-      ? getEffectiveFlightEstimate(b, currencyCode)
-      : 0;
-    const costA = flightA + a.dailyCostEstimate * days;
-    const costB = flightB + b.dailyCostEstimate * days;
+    const costA = estimateDestinationTripTotal(
+      a,
+      days,
+      currencyCode,
+      includeFlight
+    );
+    const costB = estimateDestinationTripTotal(
+      b,
+      days,
+      currencyCode,
+      includeFlight
+    );
     const fitsA = costA <= budgetPerPersonUSD ? 0 : 1;
     const fitsB = costB <= budgetPerPersonUSD ? 0 : 1;
     if (fitsA !== fitsB) return fitsA - fitsB;
@@ -94,8 +114,7 @@ export function App() {
   const [travelers, setTravelers] = useState<number>(2);
   const [targetBudgetPerPerson, setTargetBudgetPerPerson] =
     useState<number>(1500);
-  const [includeFlightsInBudget, setIncludeFlightsInBudget] =
-    useState<boolean>(false);
+  const [includeFlight, setIncludeFlight] = useState<boolean>(true);
 
   // Session-only searched city (never persisted across reloads!)
   const [activeLiveDestination, setActiveLiveDestination] =
@@ -106,7 +125,7 @@ export function App() {
   const [usingLiveTrip, setUsingLiveTrip] = useState(false);
 
   const [budget, setBudget] = useState<BudgetBreakdown>(() =>
-    estimateBudgetForDestination(defaultDest, 5, 'USD', false)
+    estimateBudgetForDestination(defaultDest, 5, 'USD', true)
   );
   const [itinerary, setItinerary] = useState<ItineraryItem[]>(() =>
     buildDefaultItineraryForDestination(defaultDest, 5)
@@ -118,6 +137,23 @@ export function App() {
   const [fxRates, setFxRates] = useState<Partial<Record<CurrencyCode, number>>>(
     {}
   );
+
+  const [mateyAiOpen, setMateyAiOpen] = useState(false);
+  const [pendingMateyPrompt, setPendingMateyPrompt] = useState<string | null>(
+    null
+  );
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [theme, setTheme] = useState<AppTheme>(() => {
+    try {
+      const saved = localStorage.getItem('travelmate_theme_v1') as AppTheme | null;
+      if (saved === 'light' || saved === 'dark' || saved === 'ocean' || saved === 'sunset') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+    return 'light';
+  });
 
   useEffect(() => {
     try {
@@ -183,15 +219,21 @@ export function App() {
     budget.activities +
     budget.shoppingBuffer;
 
-  const isBudgetLow =
+  const isOverBudget =
     hasConfiguredBudget && totalEstimatedCostPerPerson > targetBudgetPerPerson;
 
   useEffect(() => {
-    document.body.classList.toggle('budget-alert-theme', isBudgetLow);
-    return () => {
-      document.body.classList.remove('budget-alert-theme');
-    };
-  }, [isBudgetLow]);
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('travelmate_theme_v1', theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.overbudget = isOverBudget ? 'true' : 'false';
+  }, [isOverBudget]);
 
   const itineraryTotalPerPerson = useMemo(
     () => itinerary.reduce((sum, item) => sum + item.cost, 0),
@@ -204,21 +246,21 @@ export function App() {
     days: number;
     travelers: number;
     preferredVibe: 'All' | DestinationVibe;
-    includeFlights: boolean;
+    includeFlight: boolean;
   }) => {
     const bestDest = pickBestDestinationForBudget(
       params.budgetPerPersonUSD,
       params.days,
       params.preferredVibe,
       params.currencyCode,
-      params.includeFlights
+      params.includeFlight
     );
+    setIncludeFlight(params.includeFlight);
     setCurrencyCode(params.currencyCode);
     setTargetBudgetPerPerson(params.budgetPerPersonUSD);
     setTripDays(params.days);
     setTravelers(params.travelers);
     setPreferredVibe(params.preferredVibe);
-    setIncludeFlightsInBudget(params.includeFlights);
     setUsingLiveTrip(false);
     setSelectedPresetId(bestDest.id);
     setBudget(
@@ -226,43 +268,38 @@ export function App() {
         bestDest,
         params.days,
         params.currencyCode,
-        params.includeFlights
+        params.includeFlight
       )
     );
     setItinerary(buildDefaultItineraryForDestination(bestDest, params.days));
     setActiveTab('destinations');
     setHasConfiguredBudget(true);
+    window.scrollTo({ top: 0, behavior: 'instant' });
     popConfetti();
     showToast(`Found trips for your budget! Best match: ${bestDest.name} ✈️`);
   };
 
+  const handleChangeTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSelectLiveDestination = (liveDest: Destination) => {
-    const nextBudget = estimateBudgetForDestination(
-      liveDest,
-      tripDays,
-      currencyCode,
-      includeFlightsInBudget
-    );
-    const nextTotal =
-      nextBudget.flights +
-      nextBudget.accommodation +
-      nextBudget.food +
-      nextBudget.activities +
-      nextBudget.shoppingBuffer;
     setActiveLiveDestination(liveDest);
     setUsingLiveTrip(true);
-    setBudget(nextBudget);
+    setBudget(
+      estimateBudgetForDestination(
+        liveDest,
+        tripDays,
+        currencyCode,
+        includeFlight
+      )
+    );
     setItinerary(buildDefaultItineraryForDestination(liveDest, tripDays));
-    if (nextTotal > targetBudgetPerPerson) {
-      showToast(
-        `⚠️ Budget Warning: ${liveDest.name} exceeds your budget! Switched to Red Alert mode.`
-      );
-    } else {
-      popConfetti();
-      showToast(
-        `Planned ${liveDest.name} (${liveDest.mustDo.length} real sights loaded)! 🌍`
-      );
-    }
+    popConfetti();
+    showToast(
+      `Planned ${liveDest.name} (${liveDest.mustDo.length} real sights loaded)! 🌍`
+    );
   };
 
   const handleSelectDestination = (dest: Destination) => {
@@ -271,30 +308,14 @@ export function App() {
       handleSelectLiveDestination(dest);
       return;
     }
-    const nextBudget = estimateBudgetForDestination(
-      dest,
-      tripDays,
-      currencyCode,
-      includeFlightsInBudget
-    );
-    const nextTotal =
-      nextBudget.flights +
-      nextBudget.accommodation +
-      nextBudget.food +
-      nextBudget.activities +
-      nextBudget.shoppingBuffer;
     setUsingLiveTrip(false);
     setSelectedPresetId(dest.id);
-    setBudget(nextBudget);
+    setBudget(
+      estimateBudgetForDestination(dest, tripDays, currencyCode, includeFlight)
+    );
     setItinerary(buildDefaultItineraryForDestination(dest, tripDays));
-    if (nextTotal > targetBudgetPerPerson) {
-      showToast(
-        `⚠️ Budget Warning: ${dest.name} exceeds your goal! Switched to Red Alert mode.`
-      );
-    } else {
-      popConfetti();
-      showToast(`Selected ${dest.name} for your ${tripDays}-day trip! ✈️`);
-    }
+    popConfetti();
+    showToast(`Selected ${dest.name} for your ${tripDays}-day trip! ✈️`);
   };
 
   const handleClearLiveDestination = () => {
@@ -308,49 +329,32 @@ export function App() {
           fallback,
           tripDays,
           currencyCode,
-          includeFlightsInBudget
+          includeFlight
         )
       );
       setItinerary(buildDefaultItineraryForDestination(fallback, tripDays));
     }
   };
 
-  const handleToggleIncludeFlights = (checked: boolean) => {
-    setIncludeFlightsInBudget(checked);
-    const flightCost = checked
-      ? getEffectiveFlightEstimate(selectedDestination, currencyCode)
-      : 0;
-    const nextTotal =
-      flightCost +
-      budget.accommodation +
-      budget.food +
-      budget.activities +
-      budget.shoppingBuffer;
-    setBudget((prev) => ({
-      ...prev,
-      flights: flightCost,
-    }));
-    if (checked) {
-      if (nextTotal > targetBudgetPerPerson) {
-        showToast(
-          `⚠️ Added estimated flights for ${selectedDestination.name} — total now exceeds your goal.`
-        );
-      } else {
-        showToast(
-          `Added estimated flights for ${selectedDestination.name} to budget! ✈️`
-        );
-      }
-    } else {
-      showToast('Removed flight prices from budget (stay & local costs only).');
-    }
+  const handleToggleIncludeFlight = () => {
+    setIncludeFlight((prev) => {
+      const next = !prev;
+      setBudget((b) => ({
+        ...b,
+        flights: next
+          ? getEffectiveFlightEstimate(selectedDestination, currencyCode)
+          : 0,
+      }));
+      return next;
+    });
   };
 
   const handleCurrencyChange = (nextCode: CurrencyCode) => {
     setCurrencyCode(nextCode);
-    // Only recalculate flight baseline when flights are included in budget
+    // Recalculate domestic vs international flight baseline when currency switches
     setBudget((prev) => ({
       ...prev,
-      flights: includeFlightsInBudget
+      flights: includeFlight
         ? getEffectiveFlightEstimate(selectedDestination, nextCode)
         : 0,
     }));
@@ -363,49 +367,88 @@ export function App() {
     }
     setTripDays(sug.days);
     setTravelers(sug.travelers);
-    const appliedBudget = {
+    setTargetBudgetPerPerson(sug.targetBudget);
+    setBudget({
       ...sug.sampleBudget,
-      flights: includeFlightsInBudget
+      flights: includeFlight
         ? getEffectiveFlightEstimate(dest, currencyCode)
         : 0,
-    };
-    setBudget(appliedBudget);
+    });
     setItinerary(buildDefaultItineraryForDestination(dest, sug.days));
-    const appliedTotal =
-      appliedBudget.flights +
-      appliedBudget.accommodation +
-      appliedBudget.food +
-      appliedBudget.activities +
-      appliedBudget.shoppingBuffer;
-    if (appliedTotal > targetBudgetPerPerson) {
-      showToast(
-        `⚠️ Applied ${dest.name} (${sug.days}d) — exceeds your goal! Switched to Red Alert mode.`
-      );
-    } else {
-      popConfetti();
-      showToast(`Applied ${dest.name} (${sug.days} days) to your trip! ✨`);
-    }
+    popConfetti();
+    showToast(`Applied ${dest.name} (${sug.days} days) to your trip! ✨`);
   };
 
   const handleAddSpotToItinerary = (spot: MustDoSpot, dest: Destination) => {
-    setItinerary((prev) => [
+    const existing = findScheduledSpotItem(itinerary, spot);
+    if (existing) {
+      setItinerary((prev) => prev.filter((item) => item.id !== existing.id));
+      showToast(`Removed "${spot.title}" from Day ${existing.day}.`);
+      return;
+    }
+
+    const placement = pickBestDayAndSlot(
+      itinerary,
+      tripDays,
+      spot.timeOfDay,
+      spot.duration
+    );
+    const nextItem: ItineraryItem = {
+      id: `${spot.id}-${Date.now()}`,
+      day: placement.day,
+      title: spot.title,
+      timeOfDay: placement.timeOfDay,
+      duration: spot.duration,
+      cost: spot.cost ?? 0,
+      officialTicket: spot.officialTicket,
+      category: spot.category,
+      emoji: spot.emoji,
+      booked: false,
+      notes: spot.tip,
+      mapsUrl:
+        spot.mapsUrl ||
+        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          `${spot.title}, ${dest.name}, ${dest.country}`
+        )}`,
+    };
+    const nextList = [...itinerary, nextItem];
+    setItinerary(nextList);
+
+    const cap = analyzeItineraryCapacity(nextList, tripDays);
+    if (cap.isOverCapacity) {
+      showToast(
+        `Added "${spot.title}" to Day ${placement.day} — ⚠️ Schedule packed (${cap.totalStops}/${cap.maxComfortableStops} stops for ${tripDays}d)! Consider +1 Day.`
+      );
+    } else {
+      showToast(
+        `Added "${spot.title}" to Day ${placement.day} (${placement.timeOfDay})! 🗓️`
+      );
+    }
+  };
+
+  const handleRebalanceItinerary = () => {
+    const balanced = rebalanceItineraryAcrossDays(itinerary, tripDays);
+    setItinerary(balanced);
+    const cap = analyzeItineraryCapacity(balanced, tripDays);
+    showToast(
+      cap.isOverCapacity
+        ? `Divided ${balanced.length} activities across ${tripDays}d — ⚠️ still packed (need ~${cap.recommendedMinDays}d)!`
+        : `Smart-divided ${balanced.length} activities across ${tripDays} days! ⚡`
+    );
+  };
+
+  const handleAddTripDay = () => {
+    if (tripDays >= 14) return;
+    const nextDays = tripDays + 1;
+    setTripDays(nextDays);
+    setBudget((prev) => ({
       ...prev,
-      {
-        id: `${spot.id}-${Date.now()}`,
-        day: 1,
-        title: `${spot.title} (${dest.name})`,
-        timeOfDay: spot.timeOfDay,
-        duration: spot.duration,
-        cost: spot.cost ?? 0,
-        officialTicket: spot.officialTicket,
-        category: spot.category,
-        emoji: spot.emoji,
-        booked: false,
-        notes: spot.tip,
-        mapsUrl: spot.mapsUrl,
-      },
-    ]);
-    showToast(`Added "${spot.title}" to Day 1! 🗓️`);
+      accommodation: selectedDestination.realExpenses.stayPerNight * nextDays,
+      food: selectedDestination.realExpenses.mealsPerDay * nextDays,
+      shoppingBuffer: selectedDestination.realExpenses.transitPerDay * nextDays,
+    }));
+    setItinerary((prev) => rebalanceItineraryAcrossDays(prev, nextDays));
+    showToast(`Extended to ${nextDays} days & re-divided your activities! 🗓️`);
   };
 
   const handleAddItineraryItem = (item: Omit<ItineraryItem, 'id'>) => {
@@ -454,9 +497,107 @@ export function App() {
     popConfetti();
   };
 
+  const openMateyAI = (prompt?: string) => {
+    if (prompt && prompt.trim()) {
+      setPendingMateyPrompt(prompt.trim());
+    }
+    setMateyAiOpen(true);
+  };
+
+  const handleExecuteMateyAction = async (action: MateyAction) => {
+    if (action.type === 'add_itinerary') {
+      handleAddItineraryItem({
+        day: Math.min(Math.max(1, action.day), tripDays),
+        title: action.title,
+        timeOfDay: action.timeOfDay,
+        duration: '2 hrs',
+        cost: action.costUSD,
+        category: action.category ?? 'Sightseeing',
+        emoji: action.emoji ?? '📍',
+        booked: false,
+        notes: action.notes,
+      });
+      return;
+    }
+
+    if (action.type === 'set_days') {
+      const nextDays = Math.min(14, Math.max(2, action.days));
+      setTripDays(nextDays);
+      setBudget((prev) => ({
+        ...prev,
+        accommodation: selectedDestination.realExpenses.stayPerNight * nextDays,
+        food: selectedDestination.realExpenses.mealsPerDay * nextDays,
+        shoppingBuffer: selectedDestination.realExpenses.transitPerDay * nextDays,
+      }));
+      showToast(`Updated trip duration to ${nextDays} days! 🗓️`);
+      return;
+    }
+
+    if (action.type === 'set_budget') {
+      const usdGoal =
+        action.budgetNative / Math.max(0.01, currency.rateFromUSD);
+      setTargetBudgetPerPerson(usdGoal);
+      showToast(`Updated budget goal from Matey AI! 🎯`);
+      return;
+    }
+
+    if (action.type === 'toggle_flight') {
+      setIncludeFlight(action.includeFlight);
+      setBudget((b) => ({
+        ...b,
+        flights: action.includeFlight
+          ? getEffectiveFlightEstimate(selectedDestination, currencyCode)
+          : 0,
+      }));
+      showToast(
+        action.includeFlight
+          ? 'Flight included in budget! ✈️'
+          : 'Switched to No Flight (Road/Train)! 🚆'
+      );
+      return;
+    }
+
+    if (action.type === 'plan_city') {
+      const cityQuery = action.city.trim();
+      const curatedMatch = DESTINATIONS.find(
+        (d) => d.name.toLowerCase() === cityQuery.toLowerCase()
+      );
+      if (curatedMatch) {
+        handleSelectDestination(curatedMatch);
+        setActiveTab('destinations');
+        return;
+      }
+      try {
+        showToast(`Looking up live travel data for ${cityQuery}... 🌍`);
+        const hits = await searchGlobalCities(cityQuery);
+        if (hits.length > 0) {
+          const liveDest = await buildRealGlobalDestination(hits[0], fxRates);
+          handleSelectLiveDestination(liveDest);
+          setActiveTab('destinations');
+        } else {
+          showToast(`Could not find "${cityQuery}" — try typing it in the search box.`);
+        }
+      } catch {
+        showToast(`Failed loading live data for "${cityQuery}".`);
+      }
+    }
+  };
+
+  const mateyContext: MateyTripContext = {
+    destination: selectedDestination,
+    tripDays,
+    travelers,
+    targetBudgetPerPerson,
+    totalEstimatedCostPerPerson,
+    budget,
+    includeFlight,
+    currency,
+    itinerary,
+  };
+
   return (
     <div className="relative min-h-screen flex flex-col">
-      <FloatingWorldBackdrop isLowBudget={isBudgetLow} />
+      <FloatingWorldBackdrop />
 
       {!hasConfiguredBudget ? (
         <BudgetOnboarding
@@ -465,49 +606,28 @@ export function App() {
           initialBudgetUSD={targetBudgetPerPerson}
           initialDays={tripDays}
           initialTravelers={travelers}
-          initialIncludeFlights={includeFlightsInBudget}
+          initialIncludeFlight={includeFlight}
+          onOpenSettings={() => setSettingsOpen(true)}
           onStartPlanning={handleStartPlanningFromBudget}
         />
       ) : (
         <>
           <Navbar
             activeTab={activeTab}
-            onChangeTab={setActiveTab}
+            onChangeTab={handleChangeTab}
             selectedDestination={selectedDestination}
             tripDays={tripDays}
-            travelers={travelers}
             targetBudgetPerPerson={targetBudgetPerPerson}
             totalEstimatedCost={totalEstimatedCostPerPerson}
-            isLowBudget={isBudgetLow}
             currencies={liveCurrencies}
             currency={currency}
             onChangeCurrency={handleCurrencyChange}
             onEditBudget={() => setHasConfiguredBudget(false)}
             onOpenBoardingPass={handleOpenBoardingPass}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
 
-          <main className="flex-1">
-            <HeroSection
-              selectedDestinationName={selectedDestination.name}
-              selectedCountry={selectedDestination.country}
-              tripDays={tripDays}
-              travelers={travelers}
-              targetBudgetPerPerson={targetBudgetPerPerson}
-              totalEstimatedCost={totalEstimatedCostPerPerson}
-              currency={currency}
-              isLowBudget={isBudgetLow}
-              activeTab={activeTab}
-              onChangeTab={setActiveTab}
-              onEditBudget={() => setHasConfiguredBudget(false)}
-              onMatchBudgetToTrip={() => {
-                setTargetBudgetPerPerson(totalEstimatedCostPerPerson);
-                popConfetti();
-                showToast(
-                  `Updated budget goal to match ${selectedDestination.name}! 🎯`
-                );
-              }}
-              onOpenBoardingPass={handleOpenBoardingPass}
-            />
+          <main className="flex-1 pt-2">
 
             <AnimatePresence mode="wait">
               {activeTab === 'destinations' && (
@@ -523,18 +643,21 @@ export function App() {
                     activeLiveDestination={activeLiveDestination}
                     selectedDestinationId={selectedDestination.id}
                     tripDays={tripDays}
-                    travelers={travelers}
                     targetBudgetPerPerson={targetBudgetPerPerson}
-                    includeFlightsInBudget={includeFlightsInBudget}
+                    includeFlight={includeFlight}
+                    itinerary={itinerary}
+                    onToggleIncludeFlight={handleToggleIncludeFlight}
                     initialVibe={preferredVibe}
                     currency={currency}
                     fxRates={fxRates}
                     onSelectDestination={handleSelectDestination}
                     onSelectLiveDestination={handleSelectLiveDestination}
                     onClearLiveDestination={handleClearLiveDestination}
-                    onToggleIncludeFlights={handleToggleIncludeFlights}
                     onAddSpotToItinerary={handleAddSpotToItinerary}
-                    onNextStep={() => setActiveTab('suggestions')}
+                    onRebalanceItinerary={handleRebalanceItinerary}
+                    onAddDay={handleAddTripDay}
+                    onNextStep={() => handleChangeTab('suggestions')}
+                    onAskMateyAI={openMateyAI}
                   />
                 </motion.div>
               )}
@@ -554,10 +677,9 @@ export function App() {
                         : DESTINATIONS
                     }
                     targetBudgetPerPerson={targetBudgetPerPerson}
-                    includeFlightsInBudget={includeFlightsInBudget}
                     currency={currency}
                     onApplySuggestion={handleApplySuggestion}
-                    onNextStep={() => setActiveTab('budget')}
+                    onNextStep={() => handleChangeTab('budget')}
                   />
                 </motion.div>
               )}
@@ -577,32 +699,29 @@ export function App() {
                     targetBudgetPerPerson={targetBudgetPerPerson}
                     budget={budget}
                     itineraryTotalPerPerson={itineraryTotalPerPerson}
-                    includeFlightsInBudget={includeFlightsInBudget}
                     currency={currency}
+                    includeFlight={includeFlight}
+                    onToggleIncludeFlight={handleToggleIncludeFlight}
                     onChangeDays={(newDays) => {
-                      const ratio = newDays / Math.max(1, tripDays);
                       setTripDays(newDays);
                       setBudget((prev) => ({
                         ...prev,
                         accommodation:
-                          Math.round((prev.accommodation * ratio) / 10) * 10,
-                        food: Math.round((prev.food * ratio) / 10) * 10,
+                          selectedDestination.realExpenses.stayPerNight * newDays,
+                        food:
+                          selectedDestination.realExpenses.mealsPerDay * newDays,
+                        shoppingBuffer:
+                          selectedDestination.realExpenses.transitPerDay * newDays,
                       }));
                       setItinerary((prev) =>
-                        prev.map((item) =>
-                          item.day > newDays ? { ...item, day: newDays } : item
-                        )
+                        rebalanceItineraryAcrossDays(prev, newDays)
                       );
                     }}
                     onChangeTravelers={setTravelers}
                     onChangeTargetBudget={setTargetBudgetPerPerson}
-                    onToggleIncludeFlights={handleToggleIncludeFlights}
-                    onChangeBudgetField={(field, val) => {
-                      if (field === 'flights') {
-                        setIncludeFlightsInBudget(val > 0);
-                      }
-                      setBudget((prev) => ({ ...prev, [field]: val }));
-                    }}
+                    onChangeBudgetField={(field, val) =>
+                      setBudget((prev) => ({ ...prev, [field]: val }))
+                    }
                     onSyncItineraryToBudget={() => {
                       setBudget((prev) => ({
                         ...prev,
@@ -618,14 +737,14 @@ export function App() {
                           selectedDestination,
                           tripDays,
                           currencyCode,
-                          includeFlightsInBudget
+                          includeFlight
                         )
                       );
                       showToast(
                         `Reset budget to ${selectedDestination.name} real estimates!`
                       );
                     }}
-                    onNextStep={() => setActiveTab('itinerary')}
+                    onNextStep={() => handleChangeTab('itinerary')}
                   />
                 </motion.div>
               )}
@@ -643,10 +762,10 @@ export function App() {
                     tripDays={tripDays}
                     itinerary={itinerary}
                     currency={currency}
-                    onAddDay={() =>
-                      setTripDays((prev) => Math.min(14, prev + 1))
-                    }
+                    onAddDay={handleAddTripDay}
                     onAddItem={handleAddItineraryItem}
+                    onToggleSpot={handleAddSpotToItinerary}
+                    onRebalanceItinerary={handleRebalanceItinerary}
                     onToggleBooked={handleToggleBooked}
                     onDeleteItem={handleDeleteItineraryItem}
                     onMoveItem={handleMoveItineraryItem}
@@ -663,6 +782,7 @@ export function App() {
                       );
                     }}
                     onOpenBoardingPass={handleOpenBoardingPass}
+                    onAskMateyAI={openMateyAI}
                   />
                 </motion.div>
               )}
@@ -670,26 +790,14 @@ export function App() {
           </main>
 
           {/* Footer */}
-          <footer
-            className={`relative z-10 mt-10 border-t-3 py-6 px-4 transition-colors duration-300 ${
-              isBudgetLow
-                ? 'border-red-950 bg-red-200'
-                : 'border-slate-900 bg-yellow-200'
-            }`}
-          >
+          <footer className="relative z-10 mt-10 border-t-3 border-slate-900 bg-yellow-200 pt-6 pb-20 sm:pb-6 px-4">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
               <div>
                 <div className="font-display text-2xl font-bold text-slate-900">
-                  {isBudgetLow ? '⚠️ TravelMate · Budget Alert' : '✈️ TravelMate'}
+                  ✈️ TravelMate
                 </div>
-                <p
-                  className={`text-xs sm:text-sm font-bold ${
-                    isBudgetLow ? 'text-red-950' : 'text-slate-700'
-                  }`}
-                >
-                  {isBudgetLow
-                    ? `Current selection (${selectedDestination.name}) exceeds your budget goal — raise your goal or adjust trip days.`
-                    : 'Budget-first worldwide trip planner powered by Google Maps embeds, Open-Meteo, Wikivoyage & Wikipedia.'}
+                <p className="text-xs sm:text-sm font-bold text-slate-700">
+                  Budget-first worldwide trip planner powered by Google Maps embeds, Open-Meteo, Wikivoyage & Wikipedia.
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-2">
@@ -701,11 +809,7 @@ export function App() {
                 </button>
                 <button
                   onClick={handleOpenBoardingPass}
-                  className={`cartoon-btn px-4 py-1.5 rounded-full text-xs font-extrabold ${
-                    isBudgetLow
-                      ? 'bg-red-600 text-white'
-                      : 'bg-emerald-300 text-slate-900'
-                  }`}
+                  className="cartoon-btn bg-emerald-300 px-4 py-1.5 rounded-full text-xs font-extrabold"
                 >
                   🎫 Boarding Pass
                 </button>
@@ -722,9 +826,41 @@ export function App() {
             budget={budget}
             itinerary={itinerary}
             currency={currency}
+            includeFlight={includeFlight}
+          />
+
+          {/* Floating Global Matey AI Launcher (kept below modals z-30, sleek on mobile) */}
+          <motion.button
+            type="button"
+            whileHover={{ scale: 1.05, y: -2 }}
+            whileTap={{ scale: 0.96 }}
+            onClick={() => openMateyAI()}
+            aria-label="Open Matey AI assistant"
+            className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-30 cartoon-btn bg-gradient-to-r from-yellow-300 via-amber-300 to-sky-200 px-3 py-2 sm:px-4 sm:py-3 rounded-full flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-extrabold text-slate-900"
+          >
+            <Bot className="w-4 h-4 text-slate-900" />
+            <span>Ask Matey AI</span>
+            <Sparkles className="w-3.5 h-3.5 text-rose-600" />
+          </motion.button>
+
+          <MateyAiDrawer
+            open={mateyAiOpen}
+            onClose={() => setMateyAiOpen(false)}
+            context={mateyContext}
+            pendingPrompt={pendingMateyPrompt}
+            onClearPendingPrompt={() => setPendingMateyPrompt(null)}
+            onExecuteAction={handleExecuteMateyAction}
           />
         </>
       )}
+
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme}
+        onChangeTheme={setTheme}
+        isOverBudget={isOverBudget}
+      />
 
       {/* Toast Notification Pill (centered bottom so it never overlaps buttons) */}
       <AnimatePresence>
@@ -733,11 +869,7 @@ export function App() {
             initial={{ opacity: 0, y: 20, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.94 }}
-            className={`fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] cartoon-card-sm rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold max-w-[90vw] sm:max-w-md text-center ${
-              isBudgetLow
-                ? 'bg-red-600 text-white'
-                : 'bg-yellow-300 text-slate-900'
-            }`}
+            className="fixed bottom-16 sm:bottom-5 left-1/2 -translate-x-1/2 z-[110] cartoon-card-sm bg-yellow-300 rounded-2xl px-4 py-2 text-xs sm:text-sm font-extrabold text-slate-900 max-w-[90vw] sm:max-w-md text-center"
           >
             {toast}
           </motion.div>

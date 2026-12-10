@@ -155,3 +155,50 @@ export interface GlobalCityHit {
   population?: number;
   country_code?: string;
 }
+
+export interface MateyCitation {
+  title: string;
+  url: string;
+}
+
+export type MateyAction =
+  | { type: 'plan_city'; city: string }
+  | {
+      type: 'add_itinerary';
+      day: number;
+      title: string;
+      timeOfDay: TimeOfDay;
+      costUSD: number;
+      category?: ActivityCategory;
+      emoji?: string;
+      notes?: string;
+    }
+  | { type: 'set_days'; days: number }
+  | { type: 'set_budget'; budgetNative: number }
+  | { type: 'toggle_flight'; includeFlight: boolean };
+
+export interface MateyMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  createdAt: number;
+  citations?: MateyCitation[];
+  actions?: MateyAction[];
+  modelUsed?: string;
+  webGrounded?: boolean;
+  cached?: boolean;
+}
+
+export type AppTheme = 'light' | 'dark' | 'ocean' | 'sunset';
+
+export interface MateyTripContext {
+  destination: Destination;
+  tripDays: number;
+  travelers: number;
+  targetBudgetPerPerson: number;
+  totalEstimatedCostPerPerson: number;
+  budget: BudgetBreakdown;
+  includeFlight: boolean;
+  currency: CurrencyConfig;
+  itinerary: ItineraryItem[];
+}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -18,7 +18,11 @@ import {
   ExternalLink,
   Loader2,
   Wallet,
+  Plane,
+  Bot,
   AlertTriangle,
+  Shuffle,
+  CalendarPlus,
 } from 'lucide-react';
 import type {
   ContinentRegion,
@@ -27,33 +31,46 @@ import type {
   Destination,
   DestinationVibe,
   GlobalCityHit,
+  ItineraryItem,
   MustDoSpot,
 } from '../types/travel';
+import {
+  analyzeItineraryCapacity,
+  findScheduledSpotItem,
+} from '../utils/itineraryScheduler';
 import {
   buildRealGlobalDestination,
   searchGlobalCities,
 } from '../services/liveTravelService';
 import { DestinationPhoto } from './DestinationPhoto';
 import { InteractiveCityMap } from './InteractiveCityMap';
-import { formatMoney, getEffectiveFlightEstimate } from '../utils/currency';
+import {
+  estimateDestinationTripTotal,
+  formatMoney,
+  getDestinationDailyCost,
+  getEffectiveFlightEstimate,
+} from '../utils/currency';
 
 interface DestinationsSectionProps {
   destinations: Destination[];
   activeLiveDestination: Destination | null;
   selectedDestinationId: string;
   tripDays: number;
-  travelers: number;
   targetBudgetPerPerson: number;
-  includeFlightsInBudget: boolean;
   initialVibe: 'All' | DestinationVibe;
   currency: CurrencyConfig;
   fxRates: Partial<Record<CurrencyCode, number>>;
+  includeFlight: boolean;
+  itinerary: ItineraryItem[];
+  onToggleIncludeFlight: () => void;
   onSelectDestination: (dest: Destination) => void;
   onSelectLiveDestination: (dest: Destination) => void;
   onClearLiveDestination: () => void;
-  onToggleIncludeFlights: (checked: boolean) => void;
   onAddSpotToItinerary: (spot: MustDoSpot, dest: Destination) => void;
+  onRebalanceItinerary: () => void;
+  onAddDay: () => void;
   onNextStep: () => void;
+  onAskMateyAI: (prompt?: string) => void;
 }
 
 const REGIONS: ('All Regions' | ContinentRegion)[] = [
@@ -86,18 +103,21 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
   activeLiveDestination,
   selectedDestinationId,
   tripDays,
-  travelers,
   targetBudgetPerPerson,
-  includeFlightsInBudget,
   initialVibe,
   currency,
   fxRates,
+  includeFlight,
+  itinerary,
+  onToggleIncludeFlight,
   onSelectDestination,
   onSelectLiveDestination,
   onClearLiveDestination,
-  onToggleIncludeFlights,
   onAddSpotToItinerary,
+  onRebalanceItinerary,
+  onAddDay,
   onNextStep,
+  onAskMateyAI,
 }) => {
   const [search, setSearch] = useState('');
   const [activeRegion, setActiveRegion] = useState<
@@ -115,6 +135,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
   const [isSearchingGlobal, setIsSearchingGlobal] = useState(false);
   const [planningCity, setPlanningCity] = useState<string | null>(null);
   const [searchError, setSearchError] = useState<string | null>(null);
+
+  const scheduleCapacity = useMemo(
+    () => analyzeItineraryCapacity(itinerary, tripDays),
+    [itinerary, tripDays]
+  );
 
   useEffect(() => {
     setActiveVibe(initialVibe);
@@ -163,21 +188,15 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
     };
   }, [search]);
 
-  const estimateTripTotal = useCallback(
-    (d: Destination) =>
-      (includeFlightsInBudget
-        ? getEffectiveFlightEstimate(d, currency.code)
-        : 0) +
-      d.dailyCostEstimate * tripDays,
-    [includeFlightsInBudget, currency.code, tripDays]
-  );
+  const estimateTripTotal = (d: Destination) =>
+    estimateDestinationTripTotal(d, tripDays, currency.code, includeFlight);
 
   const fittingCount = useMemo(
     () =>
       destinations.filter(
         (d) => estimateTripTotal(d) <= targetBudgetPerPerson
       ).length,
-    [destinations, estimateTripTotal, targetBudgetPerPerson]
+    [destinations, tripDays, targetBudgetPerPerson, includeFlight, currency.code]
   );
 
   const filtered = useMemo(() => {
@@ -216,8 +235,10 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
     activeRegion,
     activeVibe,
     withinBudgetOnly,
-    estimateTripTotal,
+    tripDays,
     targetBudgetPerPerson,
+    includeFlight,
+    currency.code,
   ]);
 
   const handlePlanGlobalHit = async (hit: GlobalCityHit) => {
@@ -287,12 +308,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
         <div>
           <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900">
-            Explore Worldwide Destinations
+            Trips Matched to Your {formatMoney(targetBudgetPerPerson, currency)}{' '}
+            Budget
           </h2>
           <p className="text-sm font-semibold text-slate-600">
-            {fittingCount} curated cities fit your{' '}
-            {formatMoney(targetBudgetPerPerson * travelers, currency)} budget (
-            {tripDays}d{travelers > 1 ? ` · ${travelers} travelers` : ''})—or search any city globally (session-only, never clutters your list).
+            {fittingCount} curated destinations fit your {tripDays}-day budget—or search any city worldwide below (session-only, never clutters your list).
           </p>
         </div>
 
@@ -307,8 +327,8 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search ANY city (Manali, Rome, Goa...)"
-              className="cartoon-input rounded-2xl pl-9 pr-9 py-2.5 text-sm font-bold text-slate-900 w-full"
+              placeholder="Search any city worldwide..."
+              className="cartoon-input rounded-2xl pl-9 pr-9 py-2.5 text-xs sm:text-sm font-bold text-slate-900 w-full"
             />
             {isSearchingGlobal && (
               <Loader2 className="w-4 h-4 animate-spin text-sky-600 absolute right-3 top-1/2 -translate-y-1/2" />
@@ -318,9 +338,16 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
           <button
             type="submit"
             disabled={planningCity !== null || search.trim().length < 2}
-            className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold shrink-0"
+            className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-3 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold shrink-0 whitespace-nowrap"
           >
-            {planningCity ? 'Planning...' : 'Plan City ✨'}
+            {planningCity ? (
+              'Planning...'
+            ) : (
+              <>
+                <span className="sm:hidden">Plan ✨</span>
+                <span className="hidden sm:inline">Plan City ✨</span>
+              </>
+            )}
           </button>
         </form>
       </div>
@@ -394,46 +421,26 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
       </AnimatePresence>
 
       {/* Session-Only Active Searched City Banner (Not Saved Across Reloads!) */}
-      {activeLiveDestination && (() => {
-        const liveEst = estimateTripTotal(activeLiveDestination);
-        const liveOver = liveEst > targetBudgetPerPerson;
-        return (
-        <div
-          className={`cartoon-card-sm rounded-3xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-            liveOver
-              ? 'bg-gradient-to-r from-red-200 via-rose-100 to-red-100'
-              : 'bg-gradient-to-r from-emerald-100 via-sky-50 to-amber-100'
-          }`}
-        >
+      {activeLiveDestination && (
+        <div className="cartoon-card-sm rounded-3xl bg-gradient-to-r from-emerald-100 via-sky-50 to-amber-100 p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <div className="w-16 h-16 rounded-2xl border-2 border-slate-900 overflow-hidden shrink-0 bg-sky-100">
               <DestinationPhoto destination={activeLiveDestination} />
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-1.5 mb-1">
-                <span className="inline-flex items-center gap-1 bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase">
-                  📍 Session Search · Not saved permanently
-                </span>
-                {liveOver && (
-                  <span className="inline-flex items-center gap-1 bg-red-600 text-white border border-red-950 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase">
-                    <AlertTriangle className="w-3 h-3" />
-                    Over goal by{' '}
-                    {formatMoney(
-                      (liveEst - targetBudgetPerPerson) * travelers,
-                      currency
-                    )}
-                  </span>
-                )}
+              <div className="inline-flex items-center gap-1.5 bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase mb-1">
+                📍 Session Search · Not saved permanently
               </div>
               <h3 className="font-display text-xl font-bold text-slate-900">
                 {activeLiveDestination.name}, {activeLiveDestination.country}
               </h3>
-              <p className="text-xs font-bold text-slate-700">
+              <p className="text-xs font-bold text-slate-600">
                 {activeLiveDestination.mustDo.length} real sights · Est.{' '}
-                {formatMoney(liveEst * travelers, currency)} for {tripDays}d
-                {travelers > 1 ? ` · ${travelers}p` : ''}{' '}
-                {includeFlightsInBudget ? '(incl. flights)' : '(excl. flights)'}{' '}
-                · 🏨{' '}
+                {formatMoney(
+                  estimateTripTotal(activeLiveDestination),
+                  currency
+                )}{' '}
+                for {tripDays}d · 🏨{' '}
                 {formatMoney(
                   activeLiveDestination.realExpenses.stayPerNight,
                   currency
@@ -448,12 +455,21 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                   activeLiveDestination.realExpenses.transitPerDay,
                   currency
                 )}
-                /d · ✈️ ~
-                {formatMoney(
-                  getEffectiveFlightEstimate(activeLiveDestination, currency.code),
-                  currency
+                /d ·{' '}
+                {includeFlight ? (
+                  <>
+                    ✈️ ~
+                    {formatMoney(
+                      getEffectiveFlightEstimate(
+                        activeLiveDestination,
+                        currency.code
+                      ),
+                      currency
+                    )}
+                  </>
+                ) : (
+                  <span className="text-slate-500">✈️ Flight Off</span>
                 )}
-                {!includeFlightsInBudget && ' (optional)'}
               </p>
             </div>
           </div>
@@ -474,8 +490,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
             </button>
           </div>
         </div>
-        );
-      })()}
+      )}
 
       {/* Budget Filter + Region Filter Row */}
       <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -491,21 +506,18 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
           Within Budget ({fittingCount})
         </button>
 
-        <label
-          className={`cartoon-btn px-3.5 py-1 rounded-full text-xs font-extrabold flex items-center gap-1.5 cursor-pointer select-none ${
-            includeFlightsInBudget
-              ? 'bg-sky-300 text-slate-900'
-              : 'bg-white hover:bg-sky-50 text-slate-800'
+        <button
+          onClick={onToggleIncludeFlight}
+          title="Toggle round-trip flight estimate in trip total (turn off for road/train trips)"
+          className={`cartoon-btn px-3.5 py-1 rounded-full text-xs font-extrabold flex items-center gap-1.5 ${
+            includeFlight
+              ? 'bg-sky-200 text-slate-900'
+              : 'bg-slate-200 text-slate-700'
           }`}
         >
-          <input
-            type="checkbox"
-            checked={includeFlightsInBudget}
-            onChange={(e) => onToggleIncludeFlights(e.target.checked)}
-            className="w-3.5 h-3.5 accent-slate-900 cursor-pointer"
-          />
-          ✈️ Include Flights
-        </label>
+          <Plane className="w-3.5 h-3.5" />
+          {includeFlight ? 'Flight Included' : 'No Flight (Road/Train)'}
+        </button>
 
         <span className="text-xs font-black uppercase text-slate-500 flex items-center gap-1 ml-1 mr-1">
           <Globe2 className="w-3.5 h-3.5" /> Region:
@@ -593,33 +605,14 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
             return (
               <article
                 key={dest.id}
-                className={`cartoon-card cartoon-card-interactive rounded-3xl overflow-hidden flex flex-col justify-between relative group ${
-                  isSelected
-                    ? fitsBudget
-                      ? 'bg-white ring-4 ring-yellow-300'
-                      : 'bg-rose-50 ring-4 ring-red-500'
-                    : 'bg-white'
+                className={`cartoon-card cartoon-card-interactive rounded-3xl overflow-hidden flex flex-col justify-between bg-white relative group ${
+                  isSelected ? 'ring-4 ring-yellow-300' : ''
                 }`}
               >
                 {isSelected && (
-                  <div
-                    className={`absolute top-3 left-3 z-20 border-2 rounded-xl px-2.5 py-1 shadow-[2px_2px_0px_#0f172a] text-[11px] font-black uppercase flex items-center gap-1 -rotate-6 ${
-                      fitsBudget
-                        ? 'bg-emerald-300 border-slate-900 text-slate-900'
-                        : 'bg-red-600 border-red-950 text-white'
-                    }`}
-                  >
-                    {fitsBudget ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
-                        Selected
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-3.5 h-3.5" />
-                        Over Budget
-                      </>
-                    )}
+                  <div className="absolute top-3 left-3 z-20 bg-emerald-300 border-2 border-slate-900 rounded-xl px-2.5 py-1 shadow-[2px_2px_0px_#0f172a] text-[11px] font-black uppercase flex items-center gap-1 -rotate-6">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    Selected
                   </div>
                 )}
 
@@ -667,11 +660,10 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-display text-base font-bold text-slate-900 leading-none">
-                          {formatMoney(estTotal * travelers, currency)}
+                          {formatMoney(estTotal, currency)}
                         </div>
                         <span className="text-[10px] font-extrabold text-sky-700">
-                          {tripDays}d{travelers > 1 ? ` · ${travelers}p` : ''}{' '}
-                          {includeFlightsInBudget ? 'incl. flight' : 'stay & food'}
+                          {tripDays}d est. total
                         </span>
                       </div>
                     </div>
@@ -687,20 +679,14 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                       <span>
                         🚇 {formatMoney(dest.realExpenses.transitPerDay, currency)}/d
                       </span>
-                      <span
-                        title={
-                          includeFlightsInBudget
-                            ? 'Included in trip budget'
-                            : 'Optional flight estimate — check Include Flights to add'
-                        }
-                        className={includeFlightsInBudget ? '' : 'text-slate-500'}
-                      >
-                        ✈️ ~
-                        {formatMoney(
-                          getEffectiveFlightEstimate(dest, currency.code),
-                          currency
-                        )}
-                        {!includeFlightsInBudget && ' (opt.)'}
+                      <span className={includeFlight ? '' : 'text-slate-400 line-through'}>
+                        ✈️{' '}
+                        {includeFlight
+                          ? `~${formatMoney(
+                              getEffectiveFlightEstimate(dest, currency.code),
+                              currency
+                            )}`
+                          : 'Off'}
                       </span>
                     </div>
 
@@ -739,26 +725,17 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                     </button>
                     <button
                       onClick={() => onSelectDestination(dest)}
-                      className={`cartoon-btn rounded-xl py-2 px-2.5 text-xs font-extrabold flex items-center justify-center gap-1 ${
+                      className={`cartoon-btn rounded-xl py-2 px-2.5 text-xs font-extrabold text-slate-900 flex items-center justify-center gap-1 ${
                         isSelected
-                          ? fitsBudget
-                            ? 'bg-emerald-300 text-slate-900'
-                            : 'bg-red-600 text-white'
-                          : 'bg-yellow-300 hover:bg-yellow-400 text-slate-900'
+                          ? 'bg-emerald-300'
+                          : 'bg-yellow-300 hover:bg-yellow-400'
                       }`}
                     >
                       {isSelected ? (
-                        fitsBudget ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 stroke-[3]" />
-                            Active
-                          </>
-                        ) : (
-                          <>
-                            <AlertTriangle className="w-3.5 h-3.5" />
-                            Active (Low!)
-                          </>
-                        )
+                        <>
+                          <Check className="w-3.5 h-3.5 stroke-[3]" />
+                          Active
+                        </>
                       ) : (
                         <>
                           <Sparkles className="w-3.5 h-3.5" />
@@ -778,7 +755,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
       <div className="mt-8 flex justify-end">
         <button
           onClick={onNextStep}
-          className="cartoon-btn bg-sky-300 hover:bg-sky-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
+          className="cartoon-btn w-full sm:w-auto justify-center bg-sky-300 hover:bg-sky-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
         >
           Next: Smart Trip Suggestions
           <ArrowRight className="w-5 h-5" />
@@ -795,35 +772,38 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setInspecting(null)}
-                className="fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-4"
+                className="fixed inset-0 z-[100] bg-slate-900/60 flex items-center justify-center p-2.5 sm:p-4"
               >
                 <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label={`${inspecting.name} details and real tickets`}
                   onClick={(e) => e.stopPropagation()}
-                  className="cartoon-card rounded-[2rem] bg-white max-w-3xl w-full max-h-[88vh] overflow-hidden flex flex-col"
+                  className="cartoon-card rounded-3xl sm:rounded-[2rem] bg-white max-w-3xl w-full max-h-[92vh] sm:max-h-[88vh] overflow-hidden flex flex-col"
                 >
                   <div className="overflow-y-auto flex-1">
                     {/* Photo Header */}
-                    <div className="relative h-56 sm:h-64 border-b-3 border-slate-900 bg-sky-100">
+                    <div className="relative h-44 sm:h-64 border-b-3 border-slate-900 bg-sky-100">
                       <DestinationPhoto destination={inspecting} />
                       <button
                         aria-label="Close details"
                         onClick={() => setInspecting(null)}
-                        className="cartoon-btn absolute top-4 right-4 bg-white w-10 h-10 rounded-full flex items-center justify-center"
+                        className="cartoon-btn absolute top-3 right-3 sm:top-4 sm:right-4 bg-white w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center"
                       >
                         <X className="w-5 h-5" />
                       </button>
-                      <div className="absolute bottom-4 left-4 bg-white/95 cartoon-card-sm rounded-2xl px-4 py-2">
-                        <h3 className="font-display text-2xl font-bold text-slate-900">
+                      <div className="absolute bottom-3 left-3 right-3 sm:right-auto sm:bottom-4 sm:left-4 bg-white/95 cartoon-card-sm rounded-2xl px-3.5 py-2">
+                        <h3 className="font-display text-lg sm:text-2xl font-bold text-slate-900 truncate">
                           {inspecting.name}, {inspecting.country}
                         </h3>
-                        <p className="text-xs font-extrabold text-sky-600">
+                        <p className="text-[11px] sm:text-xs font-extrabold text-sky-600 truncate">
                           {inspecting.tagline}
                         </p>
                       </div>
                     </div>
 
-                    <div className="p-6 space-y-5">
-                      <p className="text-slate-700 font-semibold leading-relaxed">
+                    <div className="p-4 sm:p-6 space-y-4 sm:space-y-5">
+                      <p className="text-sm sm:text-base text-slate-700 font-semibold leading-relaxed">
                         {inspecting.description}
                       </p>
 
@@ -834,7 +814,7 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                         lat={inspecting.coordinates.lat}
                         lon={inspecting.coordinates.lon}
                         liveWeather={inspecting.liveWeather}
-                        heightClass="h-56"
+                        heightClass="h-44 sm:h-56"
                       />
 
                       {/* Real-World Daily & Flight Expense Baseline */}
@@ -856,18 +836,30 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                          <div className="bg-white border-2 border-slate-900 rounded-xl p-2.5">
+                          <div
+                            className={`border-2 border-slate-900 rounded-xl p-2.5 ${
+                              includeFlight ? 'bg-white' : 'bg-slate-100 opacity-75'
+                            }`}
+                          >
                             <div className="text-[10px] font-black uppercase text-slate-500">
-                              ✈️ Flight RT ({includeFlightsInBudget ? 'In Budget' : 'Optional'})
+                              ✈️ Flight RT {includeFlight ? '' : '(Off)'}
                             </div>
                             <div className="font-display font-bold text-base">
-                              ~
-                              {formatMoney(
-                                getEffectiveFlightEstimate(
-                                  inspecting,
-                                  currency.code
-                                ),
-                                currency
+                              {includeFlight ? (
+                                <>
+                                  ~
+                                  {formatMoney(
+                                    getEffectiveFlightEstimate(
+                                      inspecting,
+                                      currency.code
+                                    ),
+                                    currency
+                                  )}
+                                </>
+                              ) : (
+                                <span className="text-slate-500 text-sm">
+                                  Not counted
+                                </span>
                               )}
                             </div>
                           </div>
@@ -909,7 +901,10 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                               💵 Daily Total
                             </div>
                             <div className="font-display font-bold text-base">
-                              {formatMoney(inspecting.dailyCostEstimate, currency)}
+                              {formatMoney(
+                                getDestinationDailyCost(inspecting),
+                                currency
+                              )}
                               /d
                             </div>
                           </div>
@@ -917,13 +912,62 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                       </div>
 
                       {/* Highlighted Major Activities & Real Ticket Prices */}
-                      <div>
-                        <h4 className="font-display text-lg font-bold text-slate-900 mb-3 flex items-center gap-2">
-                          🎟️ Major Activities & Real Ticket Data
-                        </h4>
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <h4 className="font-display text-lg font-bold text-slate-900 flex items-center gap-2">
+                              🎟️ Major Activities & Real Ticket Data
+                            </h4>
+                            <p className="text-[11px] font-bold text-slate-600">
+                              Scheduled: {scheduleCapacity.totalStops}/
+                              {scheduleCapacity.maxComfortableStops} comfortable stops across{' '}
+                              {tripDays}d (~{scheduleCapacity.totalHours}h /{' '}
+                              {scheduleCapacity.maxComfortableHours}h max)
+                            </p>
+                          </div>
+                          {scheduleCapacity.totalStops > 0 && (
+                            <button
+                              type="button"
+                              onClick={onRebalanceItinerary}
+                              className="cartoon-btn bg-violet-200 hover:bg-violet-300 px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5"
+                            >
+                              <Shuffle className="w-3.5 h-3.5" />
+                              Smart Divide Across {tripDays}d
+                            </button>
+                          )}
+                        </div>
+
+                        {scheduleCapacity.isOverCapacity && (
+                          <div className="bg-rose-100 border-2 border-slate-900 rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="flex items-start gap-2 text-xs font-extrabold text-slate-900">
+                              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                              <span>
+                                Packed Schedule Warning: {scheduleCapacity.totalStops}{' '}
+                                activities (~{scheduleCapacity.totalHours} hrs) can&apos;t all
+                                finish comfortably in {tripDays} days (max{' '}
+                                {scheduleCapacity.maxComfortableStops} stops /{' '}
+                                {scheduleCapacity.maxComfortableHours} hrs). Recommend{' '}
+                                {scheduleCapacity.recommendedMinDays} days or trimming{' '}
+                                {Math.max(1, scheduleCapacity.excessStops)} activity!
+                              </span>
+                            </div>
+                            {tripDays < 14 && (
+                              <button
+                                type="button"
+                                onClick={onAddDay}
+                                className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 shrink-0"
+                              >
+                                <CalendarPlus className="w-3.5 h-3.5" />
+                                +1 Day
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         <div className="space-y-2.5">
                           {inspecting.mustDo.map((spot) => {
-                            const added = justAddedSpotId === spot.id;
+                            const scheduled = findScheduledSpotItem(itinerary, spot);
+                            const added = Boolean(scheduled) || justAddedSpotId === spot.id;
                             const gmapHref =
                               spot.mapsUrl ||
                               `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -945,6 +989,11 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                                     {spot.isMajorActivity && (
                                       <span className="bg-yellow-300 border border-slate-900 rounded-full px-2 py-0.5 text-[10px] font-black uppercase">
                                         Major Activity
+                                      </span>
+                                    )}
+                                    {scheduled && (
+                                      <span className="bg-emerald-200 border border-slate-900 rounded-full px-2 py-0.5 text-[10px] font-black">
+                                        Day {scheduled.day} · {scheduled.timeOfDay}
                                       </span>
                                     )}
                                     <span className="text-[11px] bg-white border border-slate-900 rounded-full px-2 py-0.5">
@@ -978,13 +1027,22 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                                     onClick={() =>
                                       handleQuickAddSpot(spot, inspecting)
                                     }
+                                    title={
+                                      scheduled
+                                        ? `Scheduled on Day ${scheduled.day} (${scheduled.timeOfDay}) — click to remove`
+                                        : 'Smartly add to least-loaded day & slot'
+                                    }
                                     className={`cartoon-btn px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 ${
                                       added
-                                        ? 'bg-emerald-300'
+                                        ? 'bg-emerald-300 hover:bg-rose-200'
                                         : 'bg-sky-300 hover:bg-sky-400'
                                     }`}
                                   >
-                                    {added ? (
+                                    {scheduled ? (
+                                      <>
+                                        <Check className="w-3.5 h-3.5" /> Day {scheduled.day}
+                                      </>
+                                    ) : added ? (
                                       <>
                                         <Check className="w-3.5 h-3.5" /> Added
                                       </>
@@ -1027,7 +1085,20 @@ export const DestinationsSection: React.FC<DestinationsSectionProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex justify-end pt-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <button
+                          onClick={() => {
+                            const name = inspecting.name;
+                            setInspecting(null);
+                            onAskMateyAI(
+                              `Give me today's live weather, best local street food, and a smart ${tripDays}-day plan for ${name} (${inspecting.country}).`
+                            );
+                          }}
+                          className="cartoon-btn bg-sky-200 hover:bg-sky-300 px-4 py-2.5 rounded-2xl font-display font-bold text-sm flex items-center gap-1.5"
+                        >
+                          <Bot className="w-4 h-4" />
+                          Ask Matey AI about {inspecting.name}
+                        </button>
                         <button
                           onClick={() => {
                             onSelectDestination(inspecting);

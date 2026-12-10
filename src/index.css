@@ -25,75 +25,53 @@
       radial-gradient(#cbd5e1 1.25px, transparent 1.25px),
       linear-gradient(180deg, #e0f2fe 0%, #fffdf5 28%, #fef9c3 65%, #fffdf5 100%);
     background-size: 26px 26px, 100% 100%;
-    transition: background-color 0.35s ease;
+    transition: background 0.35s ease, color 0.25s ease;
   }
 
-  /* Whole-Website Low Budget Red Alert Theme */
-  body.budget-alert-theme {
-    --ink: #450a0a;
-    background-color: #fee2e2;
+  /* Ocean Breeze Theme */
+  html[data-theme="ocean"] body {
+    background-color: #ecfeff;
     background-image:
-      radial-gradient(#f87171 1.35px, transparent 1.35px),
-      linear-gradient(180deg, #fca5a5 0%, #fee2e2 28%, #fecaca 68%, #fff1f2 100%);
+      radial-gradient(#67e8f9 1.25px, transparent 1.25px),
+      linear-gradient(180deg, #cffafe 0%, #ecfeff 35%, #d1fae5 75%, #f0fdfa 100%);
   }
 
-  .budget-alert-theme .cartoon-card {
-    border-color: #7f1d1d;
-    box-shadow: 6px 6px 0px #7f1d1d;
+  /* Sunset Coral Theme */
+  html[data-theme="sunset"] body {
+    background-color: #fff7ed;
+    background-image:
+      radial-gradient(#fdba74 1.25px, transparent 1.25px),
+      linear-gradient(180deg, #ffe4e6 0%, #ffedd5 40%, #fef3c7 80%, #fff7ed 100%);
   }
 
-  .budget-alert-theme .cartoon-card-interactive:hover {
-    box-shadow: 9px 9px 0px #7f1d1d;
+  /* Midnight Dark Theme */
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --ink: #f1f5f9;
+    color: #f1f5f9;
+    background-color: #0b1120;
   }
 
-  .budget-alert-theme .cartoon-card-sm {
-    border-color: #7f1d1d;
-    box-shadow: 4px 4px 0px #7f1d1d;
+  html[data-theme="dark"] body {
+    background-color: #0b1120;
+    background-image:
+      radial-gradient(#334155 1.25px, transparent 1.25px),
+      linear-gradient(180deg, #0f172a 0%, #0b1120 45%, #172554 100%);
   }
 
-  .budget-alert-theme .cartoon-btn {
-    border-color: #7f1d1d;
-    box-shadow: 4px 4px 0px #7f1d1d;
+  /* Out-of-Budget Reddish Alert State (overrides normal theme backdrop cleanly) */
+  html[data-overbudget="true"] body {
+    background-color: #fff1f2 !important;
+    background-image:
+      radial-gradient(#fda4af 1.35px, transparent 1.35px),
+      linear-gradient(180deg, #fecdd3 0%, #fff1f2 36%, #ffe4e6 100%) !important;
   }
 
-  .budget-alert-theme .cartoon-btn:hover:not(:disabled) {
-    box-shadow: 5px 6px 0px #7f1d1d;
-  }
-
-  .budget-alert-theme .cartoon-btn:active:not(:disabled) {
-    box-shadow: 1px 1px 0px #7f1d1d;
-  }
-
-  .budget-alert-theme .cartoon-input {
-    border-color: #7f1d1d;
-    box-shadow: 3px 3px 0px #7f1d1d;
-    background-color: #fff5f5;
-  }
-
-  .budget-alert-theme .cartoon-pill {
-    border-color: #7f1d1d;
-    box-shadow: 2.5px 2.5px 0px #7f1d1d;
-  }
-
-  .budget-alert-theme input[type="range"].cartoon-slider {
-    border-color: #7f1d1d;
-    background: #fecaca;
-  }
-
-  .budget-alert-theme input[type="range"].cartoon-slider::-webkit-slider-thumb {
-    background: #ef4444;
-    border-color: #7f1d1d;
-    box-shadow: 2px 2px 0px #7f1d1d;
-  }
-
-  .budget-alert-theme .bg-white {
-    background-color: #fff5f5;
-  }
-
-  .budget-alert-theme .bg-amber-50,
-  .budget-alert-theme .bg-yellow-50,
-  .budget-alert-theme .bg-sky-50 {
-    background-color: #ffe4e6;
+  html[data-theme="dark"][data-overbudget="true"] body {
+    background-color: #1f0610 !important;
+    background-image:
+      radial-gradient(#9f1239 1.35px, transparent 1.35px),
+      linear-gradient(180deg, #4c0519 0%, #1f0610 42%, #3b0712 100%) !important;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -105,7 +83,7 @@
 .cartoon-card {
   border: 3px solid #0f172a;
   box-shadow: 6px 6px 0px #0f172a;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, border-color 0.25s ease;
 }
 
 .cartoon-card-interactive:hover {
@@ -158,6 +136,148 @@
   box-shadow: 2.5px 2.5px 0px #0f172a;
 }
 
+/* Over-Budget Reddish Border & Header Tint */
+html[data-overbudget="true"] header .cartoon-card {
+  border-color: #be123c;
+  box-shadow: 6px 6px 0px #be123c;
+}
+
+html[data-overbudget="true"] footer {
+  background-color: #fecdd3 !important;
+  border-color: #be123c !important;
+  color: #0f172a;
+}
+
+html[data-theme="dark"][data-overbudget="true"] footer {
+  background-color: #4c0519 !important;
+  color: #ffe4e6 !important;
+}
+
+/* High-Contrast Dark Mode Surface Mappings (keeps saturated cartoon pills vibrant & readable) */
+html[data-theme="dark"] .cartoon-card,
+html[data-theme="dark"] .cartoon-card-sm,
+html[data-theme="dark"] .cartoon-btn,
+html[data-theme="dark"] .cartoon-input,
+html[data-theme="dark"] .cartoon-pill {
+  border-color: #475569;
+  box-shadow: 4px 4px 0px #020617;
+}
+
+html[data-theme="dark"] .cartoon-card {
+  box-shadow: 6px 6px 0px #020617;
+}
+
+html[data-theme="dark"][data-overbudget="true"] header .cartoon-card {
+  border-color: #fb7185;
+  box-shadow: 6px 6px 0px #881337;
+}
+
+html[data-theme="dark"] .bg-white,
+html[data-theme="dark"] .bg-white\/95,
+html[data-theme="dark"] .bg-\[\#FFFBEB\] {
+  background-color: #111827 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-sky-50,
+html[data-theme="dark"] .bg-amber-50,
+html[data-theme="dark"] .bg-amber-50\/60,
+html[data-theme="dark"] .bg-yellow-50,
+html[data-theme="dark"] .bg-rose-50,
+html[data-theme="dark"] .bg-emerald-50 {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .bg-gradient-to-br,
+html[data-theme="dark"] .bg-gradient-to-r.from-emerald-100,
+html[data-theme="dark"] .bg-gradient-to-r.from-sky-100 {
+  background-image: linear-gradient(135deg, #1e293b 0%, #0f172a 100%) !important;
+  color: #f8fafc !important;
+}
+
+html[data-theme="dark"] footer {
+  background-color: #111827 !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-theme="dark"] .text-slate-900 {
+  color: #f8fafc !important;
+}
+html[data-theme="dark"] .text-slate-800 {
+  color: #e2e8f0 !important;
+}
+html[data-theme="dark"] .text-slate-700 {
+  color: #cbd5e1 !important;
+}
+html[data-theme="dark"] .text-slate-600,
+html[data-theme="dark"] .text-slate-500 {
+  color: #94a3b8 !important;
+}
+html[data-theme="dark"] .text-sky-700,
+html[data-theme="dark"] .text-sky-800 {
+  color: #38bdf8 !important;
+}
+html[data-theme="dark"] .text-emerald-700 {
+  color: #34d399 !important;
+}
+html[data-theme="dark"] .text-rose-600 {
+  color: #fb7185 !important;
+}
+
+/* Preserve dark crisp ink inside bright pastel action buttons, chips & pills in Dark Mode */
+html[data-theme="dark"] :is(
+  .bg-yellow-300,
+  .bg-yellow-200,
+  .bg-amber-300,
+  .bg-amber-200,
+  .bg-amber-100,
+  .bg-sky-300,
+  .bg-sky-200,
+  .bg-sky-100,
+  .bg-emerald-300,
+  .bg-emerald-200,
+  .bg-emerald-100,
+  .bg-rose-300,
+  .bg-rose-200,
+  .bg-rose-100,
+  .bg-violet-300,
+  .bg-violet-200,
+  .bg-slate-200
+) {
+  color: #0f172a !important;
+}
+
+html[data-theme="dark"] :is(
+  .bg-yellow-300,
+  .bg-yellow-200,
+  .bg-amber-300,
+  .bg-amber-200,
+  .bg-amber-100,
+  .bg-sky-300,
+  .bg-sky-200,
+  .bg-sky-100,
+  .bg-emerald-300,
+  .bg-emerald-200,
+  .bg-emerald-100,
+  .bg-rose-300,
+  .bg-rose-200,
+  .bg-rose-100,
+  .bg-violet-300,
+  .bg-violet-200,
+  .bg-slate-200
+) :is(.text-slate-900, .text-slate-800, .text-slate-700, .text-slate-600, .text-slate-500, .text-sky-700, .text-emerald-700, .text-rose-600, .text-amber-900, .text-rose-900) {
+  color: #0f172a !important;
+}
+
+html[data-theme="dark"] :is(.bg-yellow-300, .bg-sky-300, .bg-emerald-300, .bg-rose-300) .bg-white {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+
 /* Custom Range Slider */
 input[type="range"].cartoon-slider {
   -webkit-appearance: none;
@@ -167,6 +287,11 @@ input[type="range"].cartoon-slider {
   border: 2.5px solid #0f172a;
   background: #e2e8f0;
   cursor: pointer;
+}
+
+html[data-theme="dark"] input[type="range"].cartoon-slider {
+  background: #334155;
+  border-color: #475569;
 }
 
 input[type="range"].cartoon-slider::-webkit-slider-thumb {
@@ -226,8 +351,64 @@ input[type="range"].cartoon-slider::-webkit-slider-thumb:hover {
 
 /* Print styles for Boarding Pass */
 @media print {
+  @page {
+    size: auto;
+    margin: 10mm;
+  }
+
+  html,
   body {
-    background: #fff !important;
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  body > *:not(.print-ticket-portal) {
+    display: none !important;
+  }
+
+  .print-ticket-portal {
+    position: static !important;
+    inset: auto !important;
+    background: transparent !important;
+    padding: 0 !important;
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .print-ticket-card {
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: 2.5px solid #0f172a !important;
+    border-radius: 16px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-ticket-card * {
+    color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-expand {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .print-day-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-hide {
+    display: none !important;
   }
 }
 

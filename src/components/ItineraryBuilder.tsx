@@ -11,6 +11,9 @@ import {
   Wand2,
   MapPin,
   ExternalLink,
+  Bot,
+  AlertTriangle,
+  Shuffle,
 } from 'lucide-react';
 import type {
   CurrencyConfig,
@@ -20,6 +23,11 @@ import type {
   TimeOfDay,
 } from '../types/travel';
 import { formatMoney } from '../utils/currency';
+import {
+  analyzeItineraryCapacity,
+  findScheduledSpotItem,
+  pickBestDayAndSlot,
+} from '../utils/itineraryScheduler';
 import { InteractiveCityMap } from './InteractiveCityMap';
 
 interface ItineraryBuilderProps {
@@ -29,11 +37,14 @@ interface ItineraryBuilderProps {
   currency: CurrencyConfig;
   onAddDay: () => void;
   onAddItem: (item: Omit<ItineraryItem, 'id'>) => void;
+  onToggleSpot: (spot: MustDoSpot, dest: Destination) => void;
+  onRebalanceItinerary: () => void;
   onToggleBooked: (id: string) => void;
   onDeleteItem: (id: string) => void;
   onMoveItem: (id: string, dir: 'up' | 'down') => void;
   onAutoFillItinerary: () => void;
   onOpenBoardingPass: () => void;
+  onAskMateyAI: (prompt?: string) => void;
 }
 
 const EMOJI_CHOICES = ['📍', '🍜', '☕', '🏛️', '🏖️', '🚂', '🎒', '📸'];
@@ -51,11 +62,14 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   currency,
   onAddDay,
   onAddItem,
+  onToggleSpot,
+  onRebalanceItinerary,
   onToggleBooked,
   onDeleteItem,
   onMoveItem,
   onAutoFillItinerary,
   onOpenBoardingPass,
+  onAskMateyAI,
 }) => {
   const [activeDay, setActiveDay] = useState(1);
   const currentDay = Math.min(activeDay, tripDays);
@@ -64,6 +78,11 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('Morning');
   const [cost, setCost] = useState<string>('');
   const [emoji, setEmoji] = useState('📍');
+
+  const capacity = useMemo(
+    () => analyzeItineraryCapacity(itinerary, tripDays),
+    [itinerary, tripDays]
+  );
 
   const dayItems = useMemo(
     () => itinerary.filter((item) => item.day === currentDay),
@@ -95,20 +114,13 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
   };
 
   const handleQuickAddSpot = (spot: MustDoSpot) => {
-    onAddItem({
-      day: currentDay,
-      title: spot.title,
-      timeOfDay: spot.timeOfDay,
-      duration: spot.duration,
-      cost: spot.cost ?? 0,
-      officialTicket: spot.officialTicket,
-      category: spot.category,
-      emoji: spot.emoji,
-      booked: false,
-      notes: spot.tip,
-      mapsUrl: spot.mapsUrl,
-    });
+    onToggleSpot(spot, destination);
   };
+
+  const smartPlacementPreview = useMemo(
+    () => pickBestDayAndSlot(itinerary, tripDays, timeOfDay, '2 hrs'),
+    [itinerary, tripDays, timeOfDay]
+  );
 
   return (
     <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
@@ -125,6 +137,24 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
 
         <div className="flex flex-wrap gap-2.5">
           <button
+            onClick={() =>
+              onAskMateyAI(
+                `Suggest practical day-by-day Morning, Afternoon, and Evening stops for ${tripDays} days in ${destination.name} with local prices.`
+              )
+            }
+            className="cartoon-btn bg-sky-200 hover:bg-sky-300 px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
+          >
+            <Bot className="w-4 h-4" />
+            Ask Matey AI
+          </button>
+          <button
+            onClick={onRebalanceItinerary}
+            className="cartoon-btn bg-emerald-200 hover:bg-emerald-300 px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
+          >
+            <Shuffle className="w-4 h-4" />
+            Smart Divide ({tripDays}d)
+          </button>
+          <button
             onClick={onAutoFillItinerary}
             className="cartoon-btn bg-violet-200 hover:bg-violet-300 px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
           >
@@ -140,6 +170,44 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Schedule Capacity Banner / Over-Capacity Warning */}
+      {capacity.isOverCapacity ? (
+        <div className="bg-rose-100 border-3 border-slate-900 rounded-2xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm font-extrabold text-slate-900">
+            <AlertTriangle className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
+            <span>
+              Schedule Over Capacity: {capacity.totalStops} activities (~
+              {capacity.totalHours} hrs) exceed comfortable completion in {tripDays}{' '}
+              days (max {capacity.maxComfortableStops} stops /{' '}
+              {capacity.maxComfortableHours} hrs). Recommend{' '}
+              {capacity.recommendedMinDays} days or removing{' '}
+              {Math.max(1, capacity.excessStops)} activity.
+            </span>
+          </div>
+          {tripDays < 14 && (
+            <button
+              onClick={onAddDay}
+              className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-3.5 py-2 rounded-xl text-xs font-extrabold shrink-0 flex items-center gap-1"
+            >
+              <Plus className="w-4 h-4" />
+              Add Day ({tripDays + 1}d)
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="bg-emerald-50 border-2 border-slate-900 rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-slate-800">
+          <span>
+            ✅ Comfortable Pace: {capacity.totalStops}/{capacity.maxComfortableStops}{' '}
+            activities (~{capacity.totalHours}h / {capacity.maxComfortableHours}h max) across{' '}
+            {tripDays} days
+          </span>
+          <span className="text-sky-700">
+            Next open slot: Day {smartPlacementPreview.day} ·{' '}
+            {smartPlacementPreview.timeOfDay}
+          </span>
+        </div>
+      )}
 
       {/* Day Tabs */}
       <div className="flex flex-wrap items-center gap-2.5">
@@ -390,35 +458,42 @@ export const ItineraryBuilder: React.FC<ItineraryBuilderProps> = ({
               Major Activities & Tickets ({destination.name})
             </h4>
             <div className="space-y-2">
-              {destination.mustDo.map((spot) => (
-                <div
-                  key={spot.id}
-                  className={`border-2 border-slate-900 rounded-2xl p-2.5 flex items-center justify-between gap-2 ${
-                    spot.isMajorActivity ? 'bg-amber-100/80' : 'bg-amber-50/60'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-slate-900 truncate flex items-center gap-1.5">
-                      <span>{spot.emoji}</span>
-                      <span className="truncate">{spot.title}</span>
-                    </div>
-                    <div className="text-[11px] font-bold text-sky-800 truncate">
-                      🎫 {spot.officialTicket} ·{' '}
-                      {spot.cost === null
-                        ? 'Gate Info'
-                        : spot.cost === 0
-                        ? 'FREE'
-                        : formatMoney(spot.cost, currency)}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleQuickAddSpot(spot)}
-                    className="cartoon-btn bg-emerald-300 hover:bg-emerald-400 px-2.5 py-1 rounded-xl text-xs font-extrabold shrink-0"
+              {destination.mustDo.map((spot) => {
+                const scheduled = findScheduledSpotItem(itinerary, spot);
+                return (
+                  <div
+                    key={spot.id}
+                    className={`border-2 border-slate-900 rounded-2xl p-2.5 flex items-center justify-between gap-2 ${
+                      spot.isMajorActivity ? 'bg-amber-100/80' : 'bg-amber-50/60'
+                    }`}
                   >
-                    + Day {currentDay}
-                  </button>
-                </div>
-              ))}
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 truncate flex items-center gap-1.5">
+                        <span>{spot.emoji}</span>
+                        <span className="truncate">{spot.title}</span>
+                      </div>
+                      <div className="text-[11px] font-bold text-sky-800 truncate">
+                        🎫 {spot.officialTicket} ·{' '}
+                        {spot.cost === null
+                          ? 'Gate Info'
+                          : spot.cost === 0
+                          ? 'FREE'
+                          : formatMoney(spot.cost, currency)}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleQuickAddSpot(spot)}
+                      className={`cartoon-btn px-2.5 py-1 rounded-xl text-xs font-extrabold shrink-0 ${
+                        scheduled
+                          ? 'bg-amber-200 hover:bg-rose-200'
+                          : 'bg-emerald-300 hover:bg-emerald-400'
+                      }`}
+                    >
+                      {scheduled ? `Day ${scheduled.day} ✓` : '+ Smart Add'}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

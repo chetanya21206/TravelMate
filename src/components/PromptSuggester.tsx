@@ -13,7 +13,6 @@ import { formatMoney } from '../utils/currency';
 interface PromptSuggesterProps {
   destinations: Destination[];
   targetBudgetPerPerson: number;
-  includeFlightsInBudget: boolean;
   currency: CurrencyConfig;
   onApplySuggestion: (suggestion: TripSuggestion, dest: Destination) => void;
   onNextStep: () => void;
@@ -141,7 +140,6 @@ function analyzeTravelPrompt(
 export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
   destinations,
   targetBudgetPerPerson,
-  includeFlightsInBudget,
   currency,
   onApplySuggestion,
   onNextStep,
@@ -173,9 +171,6 @@ export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
 
   const matchedDest =
     destinations.find((d) => d.id === result.destinationId) || destinations[0];
-  const matchedDisplayBudget = includeFlightsInBudget
-    ? result.targetBudget
-    : Math.max(150, result.targetBudget - result.sampleBudget.flights);
 
   return (
     <section className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8">
@@ -309,8 +304,7 @@ export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
                         🗓️ {result.days} Days
                       </span>
                       <span className="bg-emerald-100 border-2 border-slate-900 rounded-xl px-2.5 py-1">
-                        💰 ~{formatMoney(matchedDisplayBudget, currency)}/pp
-                        {!includeFlightsInBudget && ' (excl. flights)'}
+                        💰 ~{formatMoney(result.targetBudget, currency)}/pp
                       </span>
                     </div>
 
@@ -351,12 +345,6 @@ export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
               destinations.find((d) => d.id === sug.destinationId) ||
               destinations[0];
             const isApplied = appliedId === sug.id;
-            const effectiveSugCost = includeFlightsInBudget
-              ? sug.targetBudget
-              : sug.sampleBudget.accommodation +
-                sug.sampleBudget.food +
-                sug.sampleBudget.activities +
-                sug.sampleBudget.shoppingBuffer;
             return (
               <motion.div
                 key={sug.id}
@@ -386,16 +374,16 @@ export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
                 <div className="px-4 pb-4 flex items-center justify-between gap-2">
                   <div className="flex flex-col">
                     <span className="text-xs font-black text-slate-900">
-                      {formatMoney(effectiveSugCost, currency)}/pp
+                      {formatMoney(sug.targetBudget, currency)}/pp
                     </span>
                     <span
                       className={`text-[10px] font-extrabold ${
-                        effectiveSugCost <= targetBudgetPerPerson
+                        sug.targetBudget <= targetBudgetPerPerson
                           ? 'text-emerald-700'
                           : 'text-rose-600'
                       }`}
                     >
-                      {effectiveSugCost <= targetBudgetPerPerson
+                      {sug.targetBudget <= targetBudgetPerPerson
                         ? '✅ Fits your budget'
                         : '⚡ Above goal'}
                     </span>
@@ -421,7 +409,7 @@ export const PromptSuggester: React.FC<PromptSuggesterProps> = ({
       <div className="flex justify-end">
         <button
           onClick={onNextStep}
-          className="cartoon-btn bg-emerald-300 hover:bg-emerald-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
+          className="cartoon-btn w-full sm:w-auto justify-center bg-emerald-300 hover:bg-emerald-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
         >
           Next: Plan Your Budget
           <ArrowRight className="w-5 h-5" />

@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ArrowRight,
+  Plane,
 } from 'lucide-react';
 import type {
   BudgetBreakdown,
@@ -24,12 +25,12 @@ interface BudgetPlannerProps {
   targetBudgetPerPerson: number;
   budget: BudgetBreakdown;
   itineraryTotalPerPerson: number;
-  includeFlightsInBudget: boolean;
   currency: CurrencyConfig;
+  includeFlight: boolean;
+  onToggleIncludeFlight: () => void;
   onChangeDays: (days: number) => void;
   onChangeTravelers: (n: number) => void;
   onChangeTargetBudget: (val: number) => void;
-  onToggleIncludeFlights: (checked: boolean) => void;
   onChangeBudgetField: (field: keyof BudgetBreakdown, val: number) => void;
   onSyncItineraryToBudget: () => void;
   onResetBudgetToEstimate: () => void;
@@ -78,8 +79,8 @@ const CATEGORY_META: {
   },
   {
     key: 'shoppingBuffer',
-    label: 'Souvenirs & Buffer',
-    emoji: '🛍️',
+    label: 'Local Transit',
+    emoji: '🚇',
     color: 'bg-amber-300',
     hex: '#FACC15',
     max: 800,
@@ -93,21 +94,17 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
   targetBudgetPerPerson,
   budget,
   itineraryTotalPerPerson,
-  includeFlightsInBudget,
   currency,
+  includeFlight,
+  onToggleIncludeFlight,
   onChangeDays,
   onChangeTravelers,
   onChangeTargetBudget,
-  onToggleIncludeFlights,
   onChangeBudgetField,
   onSyncItineraryToBudget,
   onResetBudgetToEstimate,
   onNextStep,
 }) => {
-  const effectiveFlightEst = getEffectiveFlightEstimate(
-    destination,
-    currency.code
-  );
   const totalPerPerson =
     budget.flights +
     budget.accommodation +
@@ -143,6 +140,17 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
 
         <div className="flex flex-wrap gap-2">
           <button
+            onClick={onToggleIncludeFlight}
+            className={`cartoon-btn px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 ${
+              includeFlight
+                ? 'bg-sky-200 text-slate-900'
+                : 'bg-slate-200 text-slate-700'
+            }`}
+          >
+            <Plane className="w-4 h-4" />
+            {includeFlight ? 'Flight Included' : 'No Flight (Road/Train)'}
+          </button>
+          <button
             onClick={onSyncItineraryToBudget}
             className="cartoon-btn bg-sky-200 hover:bg-sky-300 px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5"
           >
@@ -158,38 +166,6 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
         </div>
       </div>
 
-      {/* Low Budget Red Alert Card */}
-      {isOver && (
-        <div className="cartoon-card rounded-3xl bg-gradient-to-r from-red-200 via-rose-100 to-red-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-red-600 text-white border-2 border-red-950 flex items-center justify-center shrink-0">
-              <AlertTriangle className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-display text-lg font-bold text-red-950">
-                Budget Warning: Short by{' '}
-                {formatMoney(Math.abs(diff) * travelers, currency)} total
-                {travelers > 1
-                  ? ` (${formatMoney(Math.abs(diff), currency)}/pp)`
-                  : ''}
-              </h3>
-              <p className="text-xs sm:text-sm font-bold text-red-900">
-                Your planned trip to {destination.name} (
-                {formatMoney(groupTotal, currency)} total) exceeds your{' '}
-                {formatMoney(targetBudgetPerPerson * travelers, currency)} goal
-                {travelers > 1 ? ` for ${travelers} travelers` : ''}. Reduce days, trim sliders below, or raise your goal.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => onChangeTargetBudget(totalPerPerson)}
-            className="cartoon-btn bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-2xl text-xs sm:text-sm font-extrabold shrink-0"
-          >
-            Match Goal ({formatMoney(groupTotal, currency)})
-          </button>
-        </div>
-      )}
-
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left: Controls & Sliders */}
@@ -197,16 +173,16 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
           {/* Real Local Expense Baseline Strip */}
           <div className="bg-amber-50 border-2 border-slate-900 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
             <span>
-              ✈️ Flight: ~{formatMoney(effectiveFlightEst, currency)}{' '}
-              {includeFlightsInBudget || budget.flights > 0
-                ? '(included)'
-                : '(optional)'}{' '}
-              · 🏨 Stay:{' '}
-              {formatMoney(destination.realExpenses.stayPerNight, currency)}/nt ·
-              🍜 Meals:{' '}
-              {formatMoney(destination.realExpenses.mealsPerDay, currency)}/day ·
-              🚇 Transit:{' '}
-              {formatMoney(destination.realExpenses.transitPerDay, currency)}/day
+              ✈️ Flight:{' '}
+              {includeFlight
+                ? `~${formatMoney(
+                    getEffectiveFlightEstimate(destination, currency.code),
+                    currency
+                  )}`
+                : 'Off'}{' '}
+              · 🏨 Stay: {formatMoney(destination.realExpenses.stayPerNight, currency)}/nt ·
+              🍜 Meals: {formatMoney(destination.realExpenses.mealsPerDay, currency)}/day ·
+              🚇 Transit: {formatMoney(destination.realExpenses.transitPerDay, currency)}/day
             </span>
             <span className="bg-white border border-slate-900 rounded-full px-2.5 py-0.5 text-[11px] text-sky-700">
               {destination.realExpenses.localCurrencyNote}
@@ -288,7 +264,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-display font-bold text-base flex items-center gap-2">
                 <Wallet className="w-4 h-4" />
-                Budget Meter ({travelers > 1 ? `${travelers} Travelers Total` : 'Per Person'})
+                Budget Meter (Per Person)
               </span>
               <span
                 className={`cartoon-pill px-3 py-0.5 rounded-full text-xs font-extrabold flex items-center gap-1 ${
@@ -300,12 +276,12 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
                 {isOver ? (
                   <>
                     <AlertTriangle className="w-3.5 h-3.5" />
-                    Over by {formatMoney(Math.abs(diff) * travelers, currency)}
+                    Over by {formatMoney(Math.abs(diff), currency)}
                   </>
                 ) : (
                   <>
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {formatMoney(diff * travelers, currency)} cushion left!
+                    {formatMoney(diff, currency)} cushion left!
                   </>
                 )}
               </span>
@@ -327,18 +303,8 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
             </div>
 
             <div className="flex justify-between text-xs font-extrabold text-slate-600">
-              <span>
-                Planned: {formatMoney(groupTotal, currency)}
-                {travelers > 1
-                  ? ` (${formatMoney(totalPerPerson, currency)}/pp)`
-                  : ''}
-              </span>
-              <span>
-                Goal: {formatMoney(targetBudgetPerPerson * travelers, currency)}
-                {travelers > 1
-                  ? ` (${formatMoney(targetBudgetPerPerson, currency)}/pp)`
-                  : ''}
-              </span>
+              <span>Planned: {formatMoney(totalPerPerson, currency)}/pp</span>
+              <span>Goal: {formatMoney(targetBudgetPerPerson, currency)}/pp</span>
             </div>
           </div>
 
@@ -346,39 +312,19 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
           <div className="space-y-4">
             {CATEGORY_META.map((cat) => {
               const value = budget[cat.key];
-              const isFlightsRow = cat.key === 'flights';
               return (
                 <div key={cat.key} className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-extrabold">
-                    <div className="flex flex-wrap items-center gap-2 text-slate-900">
+                  <div className="flex items-center justify-between text-sm font-extrabold">
+                    <span className="flex items-center gap-2 text-slate-900">
                       <span
                         className={`${cat.color} border-2 border-slate-900 rounded-lg w-7 h-7 flex items-center justify-center text-sm`}
                       >
                         {cat.emoji}
                       </span>
-                      <span>{cat.label}</span>
-                      {isFlightsRow && (
-                        <label className="inline-flex items-center gap-1.5 bg-sky-50 hover:bg-sky-100 border-2 border-slate-900 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={includeFlightsInBudget || value > 0}
-                            onChange={(e) =>
-                              onToggleIncludeFlights(e.target.checked)
-                            }
-                            className="w-3.5 h-3.5 accent-sky-600 cursor-pointer"
-                          />
-                          <span>
-                            {includeFlightsInBudget || value > 0
-                              ? 'Included in budget'
-                              : `Add flight (~${formatMoney(effectiveFlightEst, currency)})`}
-                          </span>
-                        </label>
-                      )}
-                    </div>
+                      {cat.label}
+                    </span>
                     <span className="bg-white border-2 border-slate-900 rounded-xl px-2.5 py-0.5 text-xs">
-                      {isFlightsRow && value === 0
-                        ? `${formatMoney(0, currency)} (Not added)`
-                        : formatMoney(value, currency)}
+                      {formatMoney(value, currency)}
                     </span>
                   </div>
                   <input
@@ -491,16 +437,18 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
                 return (
                   <div
                     key={cat.key}
-                    className="flex items-center justify-between bg-white border-2 border-slate-900 rounded-xl px-2.5 py-1.5 text-xs font-extrabold"
+                    className="flex items-center justify-between gap-1 bg-white border-2 border-slate-900 rounded-xl px-2 py-1.5 text-[11px] sm:text-xs font-extrabold min-w-0"
                   >
-                    <span className="flex items-center gap-1.5 truncate">
+                    <span className="flex items-center gap-1 min-w-0">
                       <span
-                        className="w-3 h-3 rounded-full border border-slate-900 shrink-0"
+                        className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full border border-slate-900 shrink-0"
                         style={{ backgroundColor: cat.hex }}
                       />
-                      {cat.emoji} {cat.label.split(' ')[0]}
+                      <span className="truncate">
+                        {cat.emoji} {cat.label.split(' ')[0]}
+                      </span>
                     </span>
-                    <span className="text-slate-600">{share}%</span>
+                    <span className="text-slate-600 shrink-0">{share}%</span>
                   </div>
                 );
               })}
@@ -530,7 +478,7 @@ export const BudgetPlanner: React.FC<BudgetPlannerProps> = ({
       <div className="flex justify-end">
         <button
           onClick={onNextStep}
-          className="cartoon-btn bg-rose-300 hover:bg-rose-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
+          className="cartoon-btn w-full sm:w-auto justify-center bg-rose-300 hover:bg-rose-400 px-6 py-3 rounded-2xl font-display font-bold text-base flex items-center gap-2"
         >
           Next: Build Day Itinerary
           <ArrowRight className="w-5 h-5" />

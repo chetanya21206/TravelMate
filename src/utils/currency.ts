@@ -32,3 +32,27 @@ export function getEffectiveFlightEstimate(
   }
   return dest.flightEstimate;
 }
+
+/**
+ * Exact sum of daily Stay + Meals + Transit so daily total matches Budget breakdown 1:1.
+ */
+export function getDestinationDailyCost(dest: Destination): number {
+  return (
+    dest.realExpenses.stayPerNight +
+    dest.realExpenses.mealsPerDay +
+    dest.realExpenses.transitPerDay
+  );
+}
+
+export function estimateDestinationTripTotal(
+  dest: Destination,
+  days: number,
+  currencyCode: CurrencyCode,
+  includeFlight: boolean
+): number {
+  const flight = includeFlight
+    ? getEffectiveFlightEstimate(dest, currencyCode)
+    : 0;
+  const activities = dest.mustDo.reduce((sum, sp) => sum + (sp.cost ?? 0), 0);
+  return flight + getDestinationDailyCost(dest) * days + activities;
+}

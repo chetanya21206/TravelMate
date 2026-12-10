@@ -4,6 +4,7 @@ import type {
   ItineraryItem,
   TripSuggestion,
 } from '../types/travel';
+import { buildBalancedDefaultItinerary } from '../utils/itineraryScheduler';
 
 export const CURRENCIES: CurrencyConfig[] = [
   { code: 'USD', symbol: '$', rateFromUSD: 1, label: 'USD ($)' },
@@ -1964,27 +1965,5 @@ export function buildDefaultItineraryForDestination(
   dest: Destination,
   days: number
 ): ItineraryItem[] {
-  const items: ItineraryItem[] = [];
-  dest.mustDo.forEach((spot, idx) => {
-    const day = (idx % Math.max(1, days)) + 1;
-    items.push({
-      id: `${dest.id}-init-${idx}-${Date.now()}`,
-      day,
-      title: spot.title,
-      timeOfDay: spot.timeOfDay,
-      duration: spot.duration,
-      cost: spot.cost ?? 0,
-      officialTicket: spot.officialTicket,
-      category: spot.category,
-      emoji: spot.emoji,
-      booked: idx === 0,
-      notes: spot.tip,
-      mapsUrl:
-        spot.mapsUrl ||
-        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          `${spot.title}, ${dest.name}, ${dest.country}`
-        )}`,
-    });
-  });
-  return items;
+  return buildBalancedDefaultItinerary(dest, days);
 }

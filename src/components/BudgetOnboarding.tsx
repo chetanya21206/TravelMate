@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Minus, Plus, Sparkles, Wallet, ArrowRight } from 'lucide-react';
+import { Minus, Plus, Sparkles, Wallet, ArrowRight, Plane, Train, Settings } from 'lucide-react';
 import type {
   CurrencyCode,
   CurrencyConfig,
@@ -14,14 +14,15 @@ interface BudgetOnboardingProps {
   initialBudgetUSD: number;
   initialDays: number;
   initialTravelers: number;
-  initialIncludeFlights?: boolean;
+  initialIncludeFlight: boolean;
+  onOpenSettings: () => void;
   onStartPlanning: (params: {
     currencyCode: CurrencyCode;
     budgetPerPersonUSD: number;
     days: number;
     travelers: number;
     preferredVibe: 'All' | DestinationVibe;
-    includeFlights: boolean;
+    includeFlight: boolean;
   }) => void;
 }
 
@@ -52,7 +53,8 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
   initialBudgetUSD,
   initialDays,
   initialTravelers,
-  initialIncludeFlights = false,
+  initialIncludeFlight,
+  onOpenSettings,
   onStartPlanning,
 }) => {
   const [currencyCode, setCurrencyCode] =
@@ -75,11 +77,9 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
 
   const [days, setDays] = useState<number>(initialDays);
   const [travelers, setTravelers] = useState<number>(initialTravelers);
+  const [includeFlight, setIncludeFlight] = useState<boolean>(initialIncludeFlight);
   const [preferredVibe, setPreferredVibe] = useState<'All' | DestinationVibe>(
     'All'
-  );
-  const [includeFlights, setIncludeFlights] = useState<boolean>(
-    initialIncludeFlights
   );
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
       days,
       travelers,
       preferredVibe,
-      includeFlights,
+      includeFlight,
     });
   };
 
@@ -142,44 +142,55 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
       >
         <form
           onSubmit={handleSubmit}
-          className="cartoon-card rounded-[2.2rem] bg-white p-6 sm:p-9 space-y-6"
+          className="cartoon-card rounded-3xl sm:rounded-[2.2rem] bg-white p-4 sm:p-9 space-y-5 sm:space-y-6"
         >
           {/* Top Brand + Mascot Greeting */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-dashed border-slate-300 pb-5">
-            <div className="flex items-center gap-3.5">
-              <TravelMateMascot className="w-16 h-16 shrink-0" />
-              <div>
-                <div className="inline-flex items-center gap-1.5 bg-yellow-300 border-2 border-slate-900 rounded-full px-3 py-0.5 text-[11px] font-black uppercase tracking-wider mb-1">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b-2 border-dashed border-slate-300 pb-4 sm:pb-5">
+            <div className="flex items-center gap-3">
+              <TravelMateMascot className="w-14 h-14 sm:w-16 sm:h-16 shrink-0" />
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 bg-yellow-300 border-2 border-slate-900 rounded-full px-2.5 sm:px-3 py-0.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wider mb-1 whitespace-nowrap">
                   ✈️ Welcome to TravelMate
                 </div>
-                <h1 className="font-display text-2xl sm:text-4xl font-bold text-slate-900 leading-tight">
+                <h1 className="font-display text-xl sm:text-4xl font-bold text-slate-900 leading-tight">
                   First, What’s Your Trip Budget?
                 </h1>
               </div>
             </div>
 
-            {/* Currency Switcher */}
-            <div className="shrink-0">
-              <label
-                htmlFor="onboarding-currency"
-                className="text-[11px] font-black uppercase text-slate-500 block mb-1"
+            {/* Currency Switcher + Settings */}
+            <div className="shrink-0 flex items-end gap-2">
+              <div>
+                <label
+                  htmlFor="onboarding-currency"
+                  className="text-[11px] font-black uppercase text-slate-500 block mb-1"
+                >
+                  Currency
+                </label>
+                <select
+                  id="onboarding-currency"
+                  value={currencyCode}
+                  onChange={(e) =>
+                    handleCurrencySwitch(e.target.value as CurrencyCode)
+                  }
+                  className="cartoon-input rounded-2xl px-3.5 py-2 text-sm font-extrabold text-slate-900 bg-amber-50 cursor-pointer"
+                >
+                  {currencies.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                aria-label="Open theme settings"
+                title="Theme Settings"
+                className="cartoon-btn bg-white hover:bg-amber-100 w-10 h-10 rounded-2xl flex items-center justify-center text-slate-900"
               >
-                Currency
-              </label>
-              <select
-                id="onboarding-currency"
-                value={currencyCode}
-                onChange={(e) =>
-                  handleCurrencySwitch(e.target.value as CurrencyCode)
-                }
-                className="cartoon-input rounded-2xl px-3.5 py-2 text-sm font-extrabold text-slate-900 bg-amber-50 cursor-pointer"
-              >
-                {currencies.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+                <Settings className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
@@ -192,9 +203,9 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
                   Your Budget Per Person ({activeCurrency.code})
                 </span>
                 <p className="text-xs font-bold text-slate-600">
-                  {includeFlights
-                    ? 'Includes estimated flights, stay, meals & major activity tickets'
-                    : 'Covers stay, meals, local transit & tickets (flights excluded until checked)'}
+                  {includeFlight
+                    ? 'Includes round-trip flight estimate, stay, meals & local transit'
+                    : 'Ignores flight price — covers stay, meals & local transit only'}
                 </p>
               </div>
 
@@ -250,22 +261,6 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
               })}
             </div>
           </div>
-
-          {/* Optional Flights Checkbox */}
-          <label className="flex items-center gap-3 bg-sky-50 hover:bg-sky-100 border-2 border-slate-900 rounded-2xl px-4 py-3 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={includeFlights}
-              onChange={(e) => setIncludeFlights(e.target.checked)}
-              className="w-5 h-5 accent-sky-600 cursor-pointer shrink-0"
-            />
-            <span className="text-xs sm:text-sm font-extrabold text-slate-900">
-              ✈️ Include estimated round-trip flights in budget{' '}
-              <span className="font-bold text-slate-600">
-                (leave unchecked to plan stay & city costs first)
-              </span>
-            </span>
-          </label>
 
           {/* Days & Travelers Steppers */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -328,6 +323,59 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
             </div>
           </div>
 
+          {/* Flight Inclusion Choice (Include vs Ignore in Budget Math) */}
+          <div className="bg-amber-50 border-2 border-slate-900 rounded-2xl p-4 space-y-2.5">
+            <div className="text-xs font-black uppercase text-slate-700 flex items-center gap-1.5">
+              <Plane className="w-4 h-4 text-sky-600" />
+              Include Flight Price in Trip Budget?
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIncludeFlight(true)}
+                className={`cartoon-btn rounded-2xl px-4 py-2.5 text-left flex items-center gap-3 ${
+                  includeFlight
+                    ? 'bg-sky-300 text-slate-900'
+                    : 'bg-white hover:bg-sky-50 text-slate-700'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-white border-2 border-slate-900 flex items-center justify-center shrink-0">
+                  <Plane className="w-4 h-4 text-sky-700" />
+                </div>
+                <div>
+                  <div className="font-display font-bold text-sm leading-tight">
+                    Include Flight Price
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Adds estimated RT airfare to total
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIncludeFlight(false)}
+                className={`cartoon-btn rounded-2xl px-4 py-2.5 text-left flex items-center gap-3 ${
+                  !includeFlight
+                    ? 'bg-emerald-300 text-slate-900'
+                    : 'bg-white hover:bg-emerald-50 text-slate-700'
+                }`}
+              >
+                <div className="w-9 h-9 rounded-xl bg-white border-2 border-slate-900 flex items-center justify-center shrink-0">
+                  <Train className="w-4 h-4 text-emerald-700" />
+                </div>
+                <div>
+                  <div className="font-display font-bold text-sm leading-tight">
+                    Ignore Flight Price
+                  </div>
+                  <div className="text-[11px] font-bold text-slate-700">
+                    Road/train or booking flights separately
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Preferred Vibe */}
           <div>
             <span className="text-xs font-black uppercase text-slate-600 block mb-2">
@@ -369,7 +417,7 @@ export const BudgetOnboarding: React.FC<BudgetOnboardingProps> = ({
 
             <button
               type="submit"
-              className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-7 py-3.5 rounded-2xl font-display text-lg font-bold text-slate-900 flex items-center justify-center gap-2"
+              className="cartoon-btn w-full sm:w-auto bg-yellow-300 hover:bg-yellow-400 px-7 py-3.5 rounded-2xl font-display text-base sm:text-lg font-bold text-slate-900 flex items-center justify-center gap-2"
             >
               <Sparkles className="w-5 h-5" />
               Show My Trip Plans
