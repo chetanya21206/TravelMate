@@ -61,7 +61,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header className="sticky top-2 z-40 mx-auto w-full max-w-7xl px-2.5 sm:px-6 pt-2">
       <div className="cartoon-card rounded-2xl sm:rounded-3xl bg-white px-3 py-2 sm:px-4 sm:py-2.5">
-        <div className="flex items-center justify-between gap-2 flex-wrap lg:flex-nowrap">
+        <div className="flex items-center justify-between gap-2 flex-wrap xl:flex-nowrap min-w-0">
           {/* Brand Logo */}
           <button
             onClick={() => onChangeTab('destinations')}
@@ -84,8 +84,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           </button>
 
-          {/* Desktop 4-Step Navigation */}
-          <nav className="hidden lg:flex items-center gap-1.5 shrink-0">
+          {/* Desktop 4-Step Navigation (inline on xl >= 1280px; docked below on < xl to prevent crowding) */}
+          <nav className="hidden xl:flex items-center gap-1 shrink-0">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -93,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   key={tab.id}
                   onClick={() => onChangeTab(tab.id)}
-                  className={`cartoon-btn px-3 py-1.5 rounded-full text-xs xl:text-sm font-extrabold text-slate-900 flex items-center gap-1.5 whitespace-nowrap ${
+                  className={`cartoon-btn px-2.5 py-1.5 rounded-full text-xs font-extrabold text-slate-900 flex items-center gap-1 whitespace-nowrap ${
                     isActive ? tab.color : 'bg-white hover:bg-amber-50'
                   }`}
                 >
@@ -132,7 +132,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           {/* Right Controls: Desktop single row / Mobile second 2-column row */}
-          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 sm:gap-2 shrink-0 min-w-0">
+          <div className="w-full sm:w-auto grid grid-cols-2 sm:flex items-center gap-1.5 min-w-0">
             <button
               onClick={onEditBudget}
               title="Change starting trip budget or flight setting"
@@ -168,7 +168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <motion.button
               whileTap={{ scale: 0.96 }}
               onClick={onOpenBoardingPass}
-              className={`cartoon-btn px-2 sm:px-3 py-1.5 rounded-xl sm:rounded-2xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-slate-900 min-w-0 ${
+              className={`cartoon-btn px-2 sm:px-2.5 py-1.5 rounded-xl sm:rounded-2xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold text-slate-900 min-w-0 max-w-full ${
                 isOverBudget
                   ? 'bg-rose-300 hover:bg-rose-400'
                   : 'bg-emerald-300 hover:bg-emerald-400'
@@ -179,10 +179,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               ) : (
                 <Ticket className="w-3.5 h-3.5 shrink-0" />
               )}
-              <span className="hidden sm:inline max-w-[115px] truncate">
+              <span className="hidden sm:inline max-w-[92px] truncate">
                 {selectedDestination.name}
               </span>
-              <span className="bg-white border-2 border-slate-900 rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] truncate">
+              <span className="bg-white border-2 border-slate-900 rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] shrink-0 whitespace-nowrap">
                 {tripDays}d · {formatMoney(totalEstimatedCost, currency)}
                 {isOverBudget ? ' · Over' : ''}
               </span>
@@ -191,7 +191,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Integrated Mobile / Tablet 4-Column Tab Bar (Zero horizontal clipping!) */}
-        <div className="grid lg:hidden grid-cols-4 gap-1.5 mt-2 pt-2 border-t-2 border-dashed border-slate-200">
+        <div className="grid xl:hidden grid-cols-4 gap-1.5 mt-2 pt-2 border-t-2 border-dashed border-slate-200">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

@@ -361,20 +361,21 @@ export function App() {
   };
 
   const handleApplySuggestion = (sug: TripSuggestion, dest: Destination) => {
-    setUsingLiveTrip(dest.isLiveResult ?? false);
-    if (!dest.isLiveResult) {
+    const isLive = Boolean(dest.isLiveResult);
+    setUsingLiveTrip(isLive);
+    if (isLive) {
+      setActiveLiveDestination(dest);
+    } else {
       setSelectedPresetId(dest.id);
     }
     setTripDays(sug.days);
     setTravelers(sug.travelers);
     setTargetBudgetPerPerson(sug.targetBudget);
-    setBudget({
-      ...sug.sampleBudget,
-      flights: includeFlight
-        ? getEffectiveFlightEstimate(dest, currencyCode)
-        : 0,
-    });
+    setBudget(
+      estimateBudgetForDestination(dest, sug.days, currencyCode, includeFlight)
+    );
     setItinerary(buildDefaultItineraryForDestination(dest, sug.days));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     popConfetti();
     showToast(`Applied ${dest.name} (${sug.days} days) to your trip! ✨`);
   };
@@ -678,6 +679,9 @@ export function App() {
                     }
                     targetBudgetPerPerson={targetBudgetPerPerson}
                     currency={currency}
+                    currencies={liveCurrencies}
+                    fxRates={fxRates}
+                    includeFlight={includeFlight}
                     onApplySuggestion={handleApplySuggestion}
                     onNextStep={() => handleChangeTab('budget')}
                   />
