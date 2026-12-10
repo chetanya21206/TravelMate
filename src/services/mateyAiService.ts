@@ -9,8 +9,32 @@ import type {
 import { formatMoney, getEffectiveFlightEstimate } from '../utils/currency';
 
 const OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const SERVER_PROXY_ENDPOINT = '/api/matey';
 const CACHE_STORAGE_KEY = 'travelmate_matey_ai_cache_v1';
 const QUOTA_STORAGE_KEY = 'travelmate_matey_ai_quota_v1';
+const CUSTOM_KEY_STORAGE_KEY = 'travelmate_openrouter_key';
+
+export class MateyMissingKeyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MateyMissingKeyError';
+  }
+}
+
+export function setCustomOpenRouterKey(key: string): void {
+  const cleaned = key.trim();
+  try {
+    if (cleaned) {
+      localStorage.setItem(CUSTOM_KEY_STORAGE_KEY, cleaned);
+      sessionStorage.setItem(CUSTOM_KEY_STORAGE_KEY, cleaned);
+    } else {
+      localStorage.removeItem(CUSTOM_KEY_STORAGE_KEY);
+      sessionStorage.removeItem(CUSTOM_KEY_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export const MATEY_LANGUAGE_OPTIONS = [
   { code: 'auto', label: 'Auto (Match Me)' },
@@ -125,7 +149,11 @@ function getApiKey(): string {
   )?.trim();
   if (envKey) return envKey;
   try {
-    return (sessionStorage.getItem('travelmate_openrouter_key') || '').trim();
+    return (
+      localStorage.getItem(CUSTOM_KEY_STORAGE_KEY) ||
+      sessionStorage.getItem(CUSTOM_KEY_STORAGE_KEY) ||
+      ''
+    ).trim();
   } catch {
     return '';
   }
@@ -511,20 +539,28 @@ async function callOpenRouterModel(
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 18000);
+  const usingServerProxy = !apiKey;
 
   try {
-    const res = await fetch(OPENROUTER_ENDPOINT, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'HTTP-Referer':
-          typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173',
-        'X-Title': 'TravelMate - Matey AI',
-      },
-      body: JSON.stringify(payload),
-    });
+    const res = await fetch(
+      usingServerProxy ? SERVER_PROXY_ENDPOINT : OPENROUTER_ENDPOINT,
+      {
+        method: 'POST',
+        signal: controller.signal,
+        headers: usingServerProxy
+          ? { 'Content-Type': 'application/json' }
+          : {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer':
+                typeof window !== 'undefined'
+                  ? window.location.origin
+                  : 'http://localhost:5173',
+              'X-Title': 'TravelMate - Matey AI',
+            },
+        body: JSON.stringify(payload),
+      }
+    );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
@@ -619,11 +655,6 @@ export async function askMateyAI(params: {
   }
 
   const apiKey = getApiKey();
-  if (!apiKey) {
-    throw new Error(
-      'OpenRouter API key not configured. Add VITE_OPENROUTER_API_KEY in .env.local.'
-    );
-  }
 
   // Always fetch fast free real-time internet context (weather + clock + Wikipedia + Wikivoyage)
   const liveWeb = await fetchLiveInternetContext(trimmedPrompt, context);
@@ -681,9 +712,24 @@ export async function askMateyAI(params: {
 
     lastStatus = attempt.status;
     lastError = attempt.errorMsg || '';
+
+    // Server proxy missing key (503 NO_SERVER_KEY) or unavailable locally (404) without client key
+    if (
+      !apiKey &&
+      (attempt.status === 503 ||
+        attempt.status === 404 ||
+        attempt.errorMsg?.includes('NO_SERVER_KEY'))
+    ) {
+      throw new MateyMissingKeyError(
+        'OpenRouter API key not configured on Vercel yet. Add OPENROUTER_API_KEY in Vercel Environment Variables (then Redeploy) or paste your free key below.'
+      );
+    }
+
     // On invalid key (401), fail immediately instead of retrying all fallbacks
     if (attempt.status === 401) {
-      throw new Error('OpenRouter API key was rejected (401 Unauthorized).');
+      throw new MateyMissingKeyError(
+        'OpenRouter API key was rejected (401 Unauthorized). Check or replace your key below.'
+      );
     }
   }
 

@@ -18,6 +18,7 @@ import {
   Check,
   Zap,
   Wifi,
+  KeyRound,
 } from 'lucide-react';
 import type {
   MateyAction,
@@ -28,6 +29,8 @@ import {
   askMateyAI,
   getMateyQuotaStats,
   MATEY_LANGUAGE_OPTIONS,
+  MateyMissingKeyError,
+  setCustomOpenRouterKey,
   type MateyLanguageCode,
 } from '../services/mateyAiService';
 import { formatMoney } from '../utils/currency';
@@ -141,6 +144,9 @@ export const MateyAiDrawer: React.FC<MateyAiDrawerProps> = ({
   const [liveWebSearch, setLiveWebSearch] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [needsKeySetup, setNeedsKeySetup] = useState(false);
+  const [keyDraft, setKeyDraft] = useState('');
+  const [lastFailedPrompt, setLastFailedPrompt] = useState<string | null>(null);
   const [appliedActionIds, setAppliedActionIds] = useState<Set<string>>(
     () => new Set()
   );
@@ -177,23 +183,29 @@ export const MateyAiDrawer: React.FC<MateyAiDrawerProps> = ({
 
     inFlightRef.current = true;
     setErrorMsg(null);
+    setNeedsKeySetup(false);
+    setLastFailedPrompt(promptToSend);
     if (!customPrompt) setInput('');
 
-    const userMsg: MateyMessage = {
-      id: `u-${now}`,
-      role: 'user',
-      content: promptToSend,
-      createdAt: now,
-    };
+    const lastMsg = messages[messages.length - 1];
+    const isSameRetry =
+      lastMsg?.role === 'user' && lastMsg.content === promptToSend;
 
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
+    if (!isSameRetry) {
+      const userMsg: MateyMessage = {
+        id: `u-${now}`,
+        role: 'user',
+        content: promptToSend,
+        createdAt: now,
+      };
+      setMessages([...messages, userMsg]);
+    }
     setIsLoading(true);
 
     try {
       const reply = await askMateyAI({
         prompt: promptToSend,
-        history: messages,
+        history: isSameRetry ? messages.slice(0, -1) : messages,
         context,
         languagePref,
         liveWebSearch,
@@ -212,7 +224,11 @@ export const MateyAiDrawer: React.FC<MateyAiDrawerProps> = ({
       };
       setMessages((prev) => [...prev, assistantMsg]);
       setQuota(getMateyQuotaStats());
+      setLastFailedPrompt(null);
     } catch (err) {
+      if (err instanceof MateyMissingKeyError) {
+        setNeedsKeySetup(true);
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Something went wrong asking Matey AI.'
       );
@@ -535,8 +551,45 @@ export const MateyAiDrawer: React.FC<MateyAiDrawerProps> = ({
               )}
 
               {errorMsg && (
-                <div className="bg-rose-100 border-2 border-slate-900 rounded-2xl p-3 text-xs font-extrabold text-rose-900">
-                  ⚠️ {errorMsg}
+                <div className="bg-rose-100 border-2 border-slate-900 rounded-2xl p-3.5 text-xs font-extrabold text-rose-900 space-y-2.5">
+                  <div>⚠️ {errorMsg}</div>
+                  {needsKeySetup && (
+                    <div className="bg-white border-2 border-slate-900 rounded-xl p-2.5 space-y-2 text-slate-900">
+                      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase">
+                        <KeyRound className="w-3.5 h-3.5 text-sky-600" />
+                        Quick Fix: Paste OpenRouter Key (Saved Locally)
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="password"
+                          value={keyDraft}
+                          onChange={(e) => setKeyDraft(e.target.value)}
+                          placeholder="sk-or-v1-..."
+                          aria-label="OpenRouter API Key"
+                          className="cartoon-input flex-1 rounded-xl px-2.5 py-1.5 text-xs font-bold"
+                        />
+                        <button
+                          type="button"
+                          disabled={!keyDraft.trim()}
+                          onClick={() => {
+                            const cleaned = keyDraft.trim();
+                            if (!cleaned) return;
+                            setCustomOpenRouterKey(cleaned);
+                            setKeyDraft('');
+                            setNeedsKeySetup(false);
+                            setErrorMsg(null);
+                            if (lastFailedPrompt) {
+                              lastSendAtRef.current = 0;
+                              void handleSend(lastFailedPrompt);
+                            }
+                          }}
+                          className="cartoon-btn bg-yellow-300 hover:bg-yellow-400 px-3 py-1.5 rounded-xl text-xs font-extrabold shrink-0"
+                        >
+                          Save & Retry
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -3,6 +3,7 @@
 **TravelMate** is a playful, responsive travel planning studio built for travelers who want real numbers instead of guesswork. Start with your actual budget and currency, choose whether to include round-trip flights or travel by road/train, search **any city on Earth**, inspect real monument ticket rates and daily living baselines, divide activities smartly across your days, chat with a live-web multilingual AI co-pilot (**Matey AI**), and print a two-panel Boarding Pass.
 
 > **Repository:** https://github.com/chetanya21206/TravelMate  
+> **Prompt Engineering Doc:** [PROMPT_DOCUMENTATION.md](PROMPT_DOCUMENTATION.md)  
 > **Live App:** Local dev preview at `http://localhost:5173/` (ready for static hosting via `npm run build` on Vercel / Netlify / GitHub Pages)
 
 ---
@@ -85,15 +86,16 @@ Most travel planners fail travelers in three common ways:
    npm install
    ```
 
-3. **Configure Matey AI (optional)**  
-   Copy `.env.example` to `.env.local` and add a free [OpenRouter](https://openrouter.ai/) API key:
-   ```bash
-   cp .env.example .env.local
-   ```
-   ```env
-   VITE_OPENROUTER_API_KEY=your_openrouter_key_here
-   ```
-   *(`.env.local` is gitignored via `*.local` in `.gitignore`.)*
+3. **Configure Matey AI (Local & Vercel)**  
+   - **Local dev:** Copy `.env.example` to `.env.local` and add a free [OpenRouter](https://openrouter.ai/) API key:
+     ```bash
+     cp .env.example .env.local
+     ```
+     ```env
+     VITE_OPENROUTER_API_KEY=your_openrouter_key_here
+     ```
+     *(`.env.local` is gitignored via `*.local` in `.gitignore`.)*
+   - **Vercel deployment:** Never commit API keys to GitHub. Instead, add **`OPENROUTER_API_KEY`** in **Vercel → Project Settings → Environment Variables** and redeploy. Requests automatically route through the included serverless proxy ([`api/matey.js`](api/matey.js)) without exposing your key in client JavaScript!
 
 4. **Start the development server**
    ```bash
